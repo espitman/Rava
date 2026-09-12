@@ -9,6 +9,7 @@ import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
+import java.net.InetAddress;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -82,6 +83,10 @@ final class TmdbClient implements AutoCloseable {
         executor.execute(() -> cache.putCritics(movie));
     }
 
+    void saveReader(MovieData movie) {
+        executor.execute(() -> cache.putReader(movie));
+    }
+
     void savedMovies(Result<List<MovieData>> result) {
         executor.execute(() -> result.onSuccess(cache.list()));
     }
@@ -122,6 +127,83 @@ final class TmdbClient implements AutoCloseable {
                 result.onError(friendly(error));
             }
         });
+    }
+
+    void articleSource(MovieData.Review review, Result<MovieData.ArticleSource> result) {
+        executor.execute(() -> {
+            try {
+                URL current = new URL(review.sourceUrl);
+                for (int redirect = 0; redirect <= 3; redirect++) {
+                    validatePublicHttps(current);
+                    HttpURLConnection connection = (HttpURLConnection) current.openConnection();
+                    connection.setInstanceFollowRedirects(false);
+                    connection.setRequestMethod("GET");
+                    connection.setRequestProperty("accept", "text/html, text/plain;q=0.9");
+                    connection.setRequestProperty("User-Agent", "RavaMovie/0.3 AI Reader");
+                    connection.setConnectTimeout(15_000);
+                    connection.setReadTimeout(25_000);
+                    int status = connection.getResponseCode();
+                    if (status >= 300 && status < 400) {
+                        String location = connection.getHeaderField("Location");
+                        connection.disconnect();
+                        if (location == null || location.isBlank()) {
+                            throw new IllegalStateException("The source returned an empty redirect");
+                        }
+                        current = new URL(current, location);
+                        continue;
+                    }
+                    if (status < 200 || status >= 300) {
+                        connection.disconnect();
+                        throw new IllegalStateException("The source returned HTTP " + status);
+                    }
+                    String contentType = connection.getContentType();
+                    if (contentType != null && !contentType.contains("text/html")
+                            && !contentType.contains("text/plain")) {
+                        connection.disconnect();
+                        throw new IllegalStateException("The source is not a readable article");
+                    }
+                    String html;
+                    try (BufferedReader reader = new BufferedReader(new InputStreamReader(
+                            connection.getInputStream(), StandardCharsets.UTF_8))) {
+                        StringBuilder body = new StringBuilder();
+                        char[] buffer = new char[4096];
+                        int count;
+                        while (body.length() < 70_000
+                                && (count = reader.read(buffer, 0,
+                                Math.min(buffer.length, 70_000 - body.length()))) >= 0) {
+                            body.append(buffer, 0, count);
+                        }
+                        html = body.toString();
+                    } finally {
+                        connection.disconnect();
+                    }
+                    if (html.isBlank()) throw new IllegalStateException("The source article is empty");
+                    result.onSuccess(new MovieData.ArticleSource(current.toString(), html));
+                    return;
+                }
+                throw new IllegalStateException("The source redirected too many times");
+            } catch (Exception error) {
+                result.onError(friendly(error));
+            }
+        });
+    }
+
+    private static void validatePublicHttps(URL url) throws Exception {
+        if (!"https".equalsIgnoreCase(url.getProtocol()) || url.getHost().isBlank()
+                || (url.getPort() != -1 && url.getPort() != 443)) {
+            throw new IllegalStateException("Only public HTTPS article links can be opened");
+        }
+        for (InetAddress address : InetAddress.getAllByName(url.getHost())) {
+            byte[] raw = address.getAddress();
+            boolean sharedIpv4 = raw.length == 4 && (raw[0] & 0xff) == 100
+                    && ((raw[1] & 0xff) >= 64 && (raw[1] & 0xff) <= 127);
+            boolean privateIpv6 = raw.length == 16 && ((raw[0] & 0xfe) == 0xfc);
+            if (address.isAnyLocalAddress() || address.isLoopbackAddress()
+                    || address.isLinkLocalAddress() || address.isSiteLocalAddress()
+                    || address.isMulticastAddress() || sharedIpv4 || privateIpv6) {
+                throw new IllegalStateException("The article link does not resolve publicly");
+            }
+        }
     }
 
     private static String findCriticismSection(JSONArray sections) {

@@ -562,23 +562,11 @@ public final class MainActivity extends Activity {
             text.setLineSpacing(0, 1.2f);
             text.setMaxLines(4);
             card.addView(text, gap(9));
-            TextView readMore = label("READ FULL REVIEW  →", 10, true);
-            readMore.setTextColor(accent());
-            readMore.setGravity(Gravity.START);
-            card.addView(readMore, gap(10));
-            if (!review.sourceUrl.isEmpty()) {
-                TextView source = label("READ SOURCE  ↗", 10, true);
-                source.setTextColor(accent());
-                source.setGravity(Gravity.START);
-                source.setPadding(0, dp(8), 0, 0);
-                source.setOnClickListener(view -> startActivity(new Intent(
-                        Intent.ACTION_VIEW, Uri.parse(review.sourceUrl))));
-                source.setClickable(true);
-                card.addView(source);
-            }
-            card.setClickable(true);
-            card.setFocusable(true);
-            card.setOnClickListener(view -> showReview(review, translated));
+            TextView readMore = filledAction("READ FULL REVIEW  →", view -> {
+                if (review.sourceUrl.isEmpty()) showReview(review, translated);
+                else showArticleReader(review, translated);
+            });
+            card.addView(readMore, fixedGap(-1, 46, 12));
             parent.addView(card, gap(8));
         }
     }
@@ -639,8 +627,8 @@ public final class MainActivity extends Activity {
         }
 
         if (!review.sourceUrl.isEmpty()) {
-            TextView source = filledAction("READ ORIGINAL SOURCE  ↗", view -> startActivity(
-                    new Intent(Intent.ACTION_VIEW, Uri.parse(review.sourceUrl))));
+            TextView source = filledAction("READ ORIGINAL SOURCE WITH AI  →",
+                    view -> showArticleReader(review, showingPersian[0]));
             page.addView(source, fixedGap(-1, 50, 18));
         }
 
@@ -649,6 +637,175 @@ public final class MainActivity extends Activity {
         TextView back = action("←  PROFILE", view -> {
             if (currentMovie == null) showHome();
             else showDetails(currentMovie, showingPersian[0]);
+        });
+        FrameLayout.LayoutParams backParams = new FrameLayout.LayoutParams(dp(106), dp(40));
+        backParams.leftMargin = dp(30);
+        backParams.topMargin = dp(24);
+        root.addView(back, backParams);
+        scroll.post(() -> scroll.scrollTo(0, 0));
+    }
+
+    private void showArticleReader(MovieData.Review review, boolean startPersian) {
+        root.removeAllViews();
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout page = column();
+        page.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        page.setPadding(dp(18), dp(74), dp(18), dp(36));
+
+        TextView eyebrow = label("AI READER · " + review.outlet.toUpperCase(Locale.US), 11, true);
+        eyebrow.setTextColor(accent());
+        eyebrow.setLetterSpacing(.08f);
+        page.addView(eyebrow);
+        TextView title = label(review.readerTitle == null || review.readerTitle.isEmpty()
+                ? review.critic + " on " + (currentMovie == null
+                        ? "this film" : currentMovie.title) : review.readerTitle, 25, true);
+        title.setGravity(Gravity.START);
+        page.addView(title, gap(10));
+        TextView byline = label(review.readerByline == null || review.readerByline.isEmpty()
+                ? review.critic : review.readerByline, 13, false);
+        byline.setTextColor(secondary());
+        page.addView(byline, gap(5));
+
+        LinearLayout language = new LinearLayout(this);
+        language.setPadding(dp(4), dp(4), dp(4), dp(4));
+        language.setBackground(stroked(card(), border(), 16));
+        TextView english = action("ENGLISH", null);
+        TextView persian = action("فارسی", null);
+        language.addView(english, new LinearLayout.LayoutParams(0, dp(42), 1));
+        LinearLayout.LayoutParams persianParams = new LinearLayout.LayoutParams(0, dp(42), 1);
+        persianParams.leftMargin = dp(5);
+        language.addView(persian, persianParams);
+        page.addView(language, gap(18));
+
+        LinearLayout stateRow = new LinearLayout(this);
+        stateRow.setGravity(Gravity.CENTER_VERTICAL);
+        ProgressBar progress = new ProgressBar(this);
+        stateRow.addView(progress, new LinearLayout.LayoutParams(dp(24), dp(24)));
+        TextView state = label("Loading the published source…", 12, true);
+        state.setTextColor(accent());
+        LinearLayout.LayoutParams stateParams = new LinearLayout.LayoutParams(0, -2, 1);
+        stateParams.leftMargin = dp(9);
+        stateRow.addView(state, stateParams);
+        page.addView(stateRow, gap(14));
+
+        TextView body = bodyCard(review.readerText == null || review.readerText.isEmpty()
+                ? "The AI reading edition will appear here." : review.readerText);
+        body.setLineSpacing(0, 1.22f);
+        page.addView(body, gap(14));
+        TextView sourceNote = label("Source: " + Uri.parse(review.sourceUrl).getHost(), 10, false);
+        sourceNote.setTextColor(secondary());
+        page.addView(sourceNote, gap(14));
+
+        boolean[] showingPersian = {false};
+        boolean[] translating = {false};
+        boolean[] loading = {review.readerText == null || review.readerText.isEmpty()};
+        boolean[] pendingPersian = {startPersian};
+        Runnable showEnglish = () -> {
+            showingPersian[0] = false;
+            setLanguageSelection(english, persian, false);
+            body.setText(review.readerText);
+            setBodyDirection(body, false);
+            progress.setVisibility(View.GONE);
+            state.setText("AI reading edition · saved on this device");
+        };
+        Runnable showPersian = () -> {
+            showingPersian[0] = true;
+            setLanguageSelection(english, persian, true);
+            body.setText(review.readerPersian);
+            setBodyDirection(body, true);
+            progress.setVisibility(View.GONE);
+            state.setText("Persian AI reading edition · saved on this device");
+        };
+        Runnable[] translate = new Runnable[1];
+        translate[0] = () -> {
+            if (review.readerPersian != null && !review.readerPersian.isEmpty()) {
+                showPersian.run();
+                return;
+            }
+            if (loading[0]) {
+                pendingPersian[0] = true;
+                setLanguageSelection(english, persian, true);
+                progress.setVisibility(View.VISIBLE);
+                state.setText("Persian translation will start after AI Reader is ready…");
+                return;
+            }
+            if (translating[0]) return;
+            translating[0] = true;
+            showingPersian[0] = true;
+            setLanguageSelection(english, persian, true);
+            progress.setVisibility(View.VISIBLE);
+            state.setText("Gemini 3.8 Flash is translating this article…");
+            rava.translateArticle(review, new RavaMovieEnricher.Result() {
+                @Override public void onSuccess() {
+                    runOnUiThread(() -> {
+                        translating[0] = false;
+                        if (currentMovie != null) tmdb.saveTranslation(currentMovie);
+                        showPersian.run();
+                    });
+                }
+
+                @Override public void onError(String error) {
+                    runOnUiThread(() -> {
+                        translating[0] = false;
+                        showingPersian[0] = false;
+                        setLanguageSelection(english, persian, false);
+                        progress.setVisibility(View.GONE);
+                        state.setText("Persian translation unavailable: " + error);
+                    });
+                }
+            });
+        };
+        english.setOnClickListener(view -> {
+            pendingPersian[0] = false;
+            if (!loading[0]) showEnglish.run();
+        });
+        persian.setOnClickListener(view -> translate[0].run());
+
+        if (!loading[0]) {
+            if (startPersian) translate[0].run();
+            else showEnglish.run();
+        } else {
+            setLanguageSelection(english, persian, startPersian);
+            tmdb.articleSource(review, new TmdbClient.Result<MovieData.ArticleSource>() {
+                @Override public void onSuccess(MovieData.ArticleSource source) {
+                    runOnUiThread(() -> state.setText("Gemini is preparing an AI reading edition…"));
+                    rava.loadArticle(review, source, new RavaMovieEnricher.Result() {
+                        @Override public void onSuccess() {
+                            runOnUiThread(() -> {
+                                loading[0] = false;
+                                title.setText(review.readerTitle);
+                                byline.setText(review.readerByline);
+                                if (currentMovie != null) tmdb.saveReader(currentMovie);
+                                if (pendingPersian[0]) translate[0].run();
+                                else showEnglish.run();
+                            });
+                        }
+
+                        @Override public void onError(String error) {
+                            runOnUiThread(() -> {
+                                loading[0] = false;
+                                progress.setVisibility(View.GONE);
+                                state.setText("AI Reader unavailable: " + error);
+                            });
+                        }
+                    });
+                }
+
+                @Override public void onError(String error) {
+                    runOnUiThread(() -> {
+                        loading[0] = false;
+                        progress.setVisibility(View.GONE);
+                        state.setText("Could not load source: " + error);
+                    });
+                }
+            });
+        }
+
+        scroll.addView(page);
+        root.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
+        TextView back = action("←  REVIEWS", view -> {
+            if (currentMovie != null) showDetails(currentMovie, showingPersian[0]);
+            else showHome();
         });
         FrameLayout.LayoutParams backParams = new FrameLayout.LayoutParams(dp(106), dp(40));
         backParams.leftMargin = dp(30);

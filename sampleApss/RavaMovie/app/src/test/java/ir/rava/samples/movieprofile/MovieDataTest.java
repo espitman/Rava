@@ -61,4 +61,18 @@ public class MovieDataTest {
         assertTrue(movie.reviews.get(0).fullText.startsWith("A complete"));
         assertTrue(movie.criticsJson().contains("Pauline Kael"));
     }
+
+    @Test public void storesAiReaderAndItsPersianTranslation() throws Exception {
+        MovieData movie = movie();
+        MovieData.Review review = movie.reviews.get(0);
+        RavaMovieEnricher.applyArticle(review, "{\"title\":\"A Film Essay\","
+                + "\"byline\":\"Ada Critic\",\"reader_en\":\"Detailed reading edition\"}");
+        RavaMovieEnricher.applyArticleTranslation(review,
+                "{\"reader_fa\":\"نسخه فارسی مطلب\"}");
+        assertEquals("A Film Essay", review.readerTitle);
+        assertEquals("Detailed reading edition", review.readerText);
+        assertEquals("نسخه فارسی مطلب", review.readerPersian);
+        assertTrue(movie.criticsJson().contains("Detailed reading edition"));
+        assertTrue(movie.translationJson().contains("نسخه فارسی مطلب"));
+    }
 }

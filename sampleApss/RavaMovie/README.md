@@ -26,9 +26,11 @@ Saved films appear on the home screen as a poster library. Opening a saved film
 works from the private on-device database, including its criticism and Persian
 translation when available.
 
-The profile keeps each criticism card concise. Selecting a card opens a dedicated
-in-app reading page with Gemini's complete critical account, an English/Persian
-switch, and a link to the original published source.
+The profile keeps each criticism card concise. Its `Read full review` button opens
+a dedicated page inside RavaMovie; no browser is launched. RavaMovie securely
+fetches the public HTTPS article, Gemini creates a comprehensive English reading
+edition, and the result is cached locally. Selecting Persian on that page translates
+the reading edition once, switches the text to RTL, and stores the translation.
 
 Cast credits are presented as a horizontally scrollable portrait gallery using
 TMDB profile images, character names, and actor names.

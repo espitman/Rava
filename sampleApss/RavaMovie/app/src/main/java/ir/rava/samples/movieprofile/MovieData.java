@@ -42,6 +42,10 @@ final class MovieData {
         final String original;
         final String fullText;
         final String sourceUrl;
+        String readerTitle;
+        String readerByline;
+        String readerText;
+        String readerPersian;
         String persian;
         String persianFull;
 
@@ -51,6 +55,16 @@ final class MovieData {
             this.original = original;
             this.fullText = fullText.isEmpty() ? original : fullText;
             this.sourceUrl = sourceUrl;
+        }
+    }
+
+    static final class ArticleSource {
+        final String url;
+        final String html;
+
+        ArticleSource(String url, String html) {
+            this.url = url;
+            this.html = html;
         }
     }
 
@@ -153,10 +167,14 @@ final class MovieData {
             String content = item.optString("content").trim();
             if (content.isEmpty()) continue;
             if (content.length() > 1800) content = content.substring(0, 1800) + "…";
-            result.add(new Review(item.optString("critic", "Unknown critic"),
+            Review review = new Review(item.optString("critic", "Unknown critic"),
                     item.optString("outlet", "Published review"), content,
                     item.optString("full_text", content),
-                    item.optString("source_url")));
+                    item.optString("source_url"));
+            review.readerTitle = item.optString("reader_title");
+            review.readerByline = item.optString("reader_byline");
+            review.readerText = item.optString("reader_text");
+            result.add(review);
         }
         return result;
     }
@@ -196,6 +214,9 @@ final class MovieData {
                         .put("outlet", review.outlet)
                         .put("content", review.original)
                         .put("full_text", review.fullText)
+                        .put("reader_title", review.readerTitle == null ? "" : review.readerTitle)
+                        .put("reader_byline", review.readerByline == null ? "" : review.readerByline)
+                        .put("reader_text", review.readerText == null ? "" : review.readerText)
                         .put("source_url", review.sourceUrl));
             }
             value.put("results", items);
@@ -213,7 +234,9 @@ final class MovieData {
                         .put("text_fa", reviews.get(index).persian == null
                                 ? "" : reviews.get(index).persian)
                         .put("full_text_fa", reviews.get(index).persianFull == null
-                                ? "" : reviews.get(index).persianFull));
+                                ? "" : reviews.get(index).persianFull)
+                        .put("reader_fa", reviews.get(index).readerPersian == null
+                                ? "" : reviews.get(index).readerPersian));
             }
             value.put("reviews", translated);
         } catch (Exception ignored) {}
