@@ -8,6 +8,11 @@ Rava is a personal Android chat engine with two account-backed providers:
   required for this provider; Termux:X11, Chromium automation, copied cookies,
   API keys, and a separate HTTP server are not used.
 
+The integration example in [`sampleApss/RavaMovie`](sampleApss/RavaMovie)
+searches TMDB, builds a dedicated movie page, links its IMDb identity, and asks
+Gemini 3.8 Flash through Rava to translate movie summaries and reviews into
+Persian.
+
 The app includes a live provider-readiness dashboard, model selection,
 Persian/RTL chat, local conversation history, continuation, individual and bulk
 archive deletion, cancellation, persistent light/dark appearance, and a

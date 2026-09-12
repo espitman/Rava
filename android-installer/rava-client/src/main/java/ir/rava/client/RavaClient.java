@@ -56,6 +56,11 @@ public final class RavaClient implements AutoCloseable {
         return bound;
     }
 
+    /** Returns true after Android has delivered the engine service binder. */
+    public boolean isConnected() {
+        return remote != null;
+    }
+
     public int listModels(Callback callback) {
         return send(LIST_MODELS, new Bundle(), callback);
     }
