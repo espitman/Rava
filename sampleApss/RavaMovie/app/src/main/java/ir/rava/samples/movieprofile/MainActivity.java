@@ -1,16 +1,13 @@
 package ir.rava.samples.movieprofile;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
-import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
@@ -18,6 +15,7 @@ import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
@@ -29,10 +27,7 @@ import java.util.List;
 import java.util.Locale;
 
 public final class MainActivity extends Activity {
-    private static final String PREFS = "movie_profile_settings";
-    private static final String TOKEN = "tmdb_read_token";
-
-    private final TmdbClient tmdb = new TmdbClient();
+    private TmdbClient tmdb;
     private final ImageLoader images = new ImageLoader();
     private RavaMovieEnricher rava;
     private Typeface typeface;
@@ -48,12 +43,14 @@ public final class MainActivity extends Activity {
         dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
         typeface = getResources().getFont(R.font.vazirmatn_regular);
+        tmdb = new TmdbClient(this);
         rava = new RavaMovieEnricher(this);
         getWindow().setStatusBarColor(background());
         getWindow().setNavigationBarColor(background());
         if (!dark) getWindow().getDecorView().setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         root = new FrameLayout(this);
+        root.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         root.setBackgroundColor(background());
         setContentView(root);
         showHome();
@@ -63,14 +60,16 @@ public final class MainActivity extends Activity {
         root.removeAllViews();
         ScrollView scroll = new ScrollView(this);
         LinearLayout page = column();
+        page.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         page.setPadding(dp(18), dp(14), dp(18), dp(30));
 
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
         TextView brand = label("RavaMovie", 26, true);
         top.addView(brand, new LinearLayout.LayoutParams(0, dp(50), 1));
-        TextView settings = action("TMDB Token", view -> showTokenDialog());
-        top.addView(settings, new LinearLayout.LayoutParams(dp(110), dp(40)));
+        TextView engine = action("RAVA · GEMINI", view -> Toast.makeText(this,
+                "Gemini 3.8 Flash is provided locally by Rava.", Toast.LENGTH_SHORT).show());
+        top.addView(engine, new LinearLayout.LayoutParams(dp(128), dp(40)));
         page.addView(top);
 
         LinearLayout hero = column();
@@ -85,13 +84,13 @@ public final class MainActivity extends Activity {
         kicker.setTextColor(0xffd9c8ff);
         kicker.setLetterSpacing(.1f);
         hero.addView(kicker);
-        TextView heroTitle = label("فیلمت را پیدا کن", 29, true);
+        TextView heroTitle = label("Find a film worth\nremembering", 29, true);
         heroTitle.setTextColor(Color.WHITE);
-        heroTitle.setGravity(Gravity.END);
+        heroTitle.setGravity(Gravity.START);
         hero.addView(heroTitle, gap(12));
-        TextView heroCopy = label("مشخصات، عوامل و نقدهای ترجمه‌شده در یک صفحه", 14, false);
+        TextView heroCopy = label("Cast, story and Persian critical highlights in one beautiful profile.", 14, false);
         heroCopy.setTextColor(0xffeee7fa);
-        heroCopy.setGravity(Gravity.END);
+        heroCopy.setGravity(Gravity.START);
         hero.addView(heroCopy, gap(5));
         page.addView(hero, gap(8));
 
@@ -100,12 +99,13 @@ public final class MainActivity extends Activity {
         searchCard.setPadding(dp(7), dp(6), dp(7), dp(6));
         searchCard.setBackground(stroked(card(), border(), 22));
         searchInput = new EditText(this);
-        searchInput.setHint("نام فیلم؛ مثلاً The Godfather");
+        searchInput.setHint("Try The Godfather");
         searchInput.setTextColor(primary());
         searchInput.setHintTextColor(secondary());
         searchInput.setTextSize(15);
         searchInput.setTypeface(typeface);
         searchInput.setSingleLine(true);
+        searchInput.setTextDirection(View.TEXT_DIRECTION_LTR);
         searchInput.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         searchInput.setBackgroundColor(Color.TRANSPARENT);
         searchInput.setPadding(dp(10), 0, dp(8), 0);
@@ -117,7 +117,7 @@ public final class MainActivity extends Activity {
             return false;
         });
         searchCard.addView(searchInput, new LinearLayout.LayoutParams(0, dp(50), 1));
-        TextView search = filledAction("جست‌وجو", view -> search());
+        TextView search = filledAction("SEARCH", view -> search());
         searchCard.addView(search, new LinearLayout.LayoutParams(dp(88), dp(46)));
         page.addView(searchCard, gap(16));
 
@@ -126,8 +126,7 @@ public final class MainActivity extends Activity {
         searchProgress = new ProgressBar(this);
         searchProgress.setVisibility(View.GONE);
         state.addView(searchProgress, new LinearLayout.LayoutParams(dp(24), dp(24)));
-        searchStatus = label(token().isEmpty()
-                ? "برای شروع، TMDB Token را وارد کن" : "نام یک فیلم را جست‌وجو کن", 13, false);
+        searchStatus = label("Powered by the Sibi TV TMDB gateway", 13, false);
         searchStatus.setTextColor(secondary());
         LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(0, -2, 1);
         statusParams.leftMargin = dp(9);
@@ -150,21 +149,17 @@ public final class MainActivity extends Activity {
 
     private void search() {
         String query = searchInput.getText().toString().trim();
-        String token = token();
-        if (token.isEmpty()) {
-            showTokenDialog();
-            return;
-        }
         if (query.isEmpty()) {
-            searchStatus.setText("نام فیلم را بنویس");
+            searchStatus.setText("Enter a movie title to begin");
             return;
         }
         ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
                 .hideSoftInputFromWindow(searchInput.getWindowToken(), 0);
+        searchInput.clearFocus();
         searchProgress.setVisibility(View.VISIBLE);
-        searchStatus.setText("در حال جست‌وجو در TMDB…");
+        searchStatus.setText("Searching TMDB…");
         results.removeAllViews();
-        tmdb.search(token, query, new TmdbClient.Result<List<MovieData.Summary>>() {
+        tmdb.search(query, new TmdbClient.Result<List<MovieData.Summary>>() {
             @Override public void onSuccess(List<MovieData.Summary> movies) {
                 runOnUiThread(() -> renderResults(movies));
             }
@@ -177,10 +172,10 @@ public final class MainActivity extends Activity {
     private void renderResults(List<MovieData.Summary> movies) {
         searchProgress.setVisibility(View.GONE);
         if (movies.isEmpty()) {
-            searchStatus.setText("فیلمی پیدا نشد");
+            searchStatus.setText("No matching films found");
             return;
         }
-        searchStatus.setText(movies.size() + " نتیجه");
+        searchStatus.setText(movies.size() + (movies.size() == 1 ? " result" : " results"));
         for (MovieData.Summary movie : movies) {
             LinearLayout row = new LinearLayout(this);
             row.setGravity(Gravity.CENTER_VERTICAL);
@@ -224,12 +219,12 @@ public final class MainActivity extends Activity {
         loading.setGravity(Gravity.CENTER);
         ProgressBar spinner = new ProgressBar(this);
         loading.addView(spinner, new LinearLayout.LayoutParams(dp(46), dp(46)));
-        TextView text = label("در حال ساخت صفحهٔ " + summary.title + "…", 15, true);
+        TextView text = label("Building " + summary.title + "…", 15, true);
         text.setTextColor(secondary());
         text.setGravity(Gravity.CENTER);
         loading.addView(text, gap(14));
         root.addView(loading, new FrameLayout.LayoutParams(-1, -1));
-        tmdb.details(token(), summary.id, new TmdbClient.Result<MovieData>() {
+        tmdb.details(summary.id, new TmdbClient.Result<MovieData>() {
             @Override public void onSuccess(MovieData movie) {
                 runOnUiThread(() -> showDetails(movie));
             }
@@ -245,35 +240,35 @@ public final class MainActivity extends Activity {
     private void showDetails(MovieData movie) {
         root.removeAllViews();
         ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
         LinearLayout page = column();
+        page.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         page.setPadding(dp(18), dp(12), dp(18), dp(32));
 
-        TextView back = action("بازگشت", view -> showHome());
-        LinearLayout.LayoutParams backParams = new LinearLayout.LayoutParams(dp(84), dp(40));
-        page.addView(back, backParams);
+        TextView back = action("←  BACK", view -> showHome());
 
         ImageView backdrop = new ImageView(this);
         backdrop.setScaleType(ImageView.ScaleType.CENTER_CROP);
         backdrop.setBackground(rounded(soft(), 24));
-        page.addView(backdrop, fixedGap(-1, 205, 12));
+        page.addView(backdrop, fixedGap(-1, 205, 0));
         images.load(movie.backdropUrl != null ? movie.backdropUrl : movie.posterUrl, backdrop);
 
         TextView title = label(movie.title, 27, true);
-        title.setGravity(Gravity.END);
+        title.setGravity(Gravity.START);
         page.addView(title, gap(18));
         if (!movie.originalTitle.equals(movie.title)) {
             TextView original = label(movie.originalTitle, 14, false);
             original.setTextColor(secondary());
-            original.setGravity(Gravity.END);
+            original.setGravity(Gravity.START);
             page.addView(original, gap(3));
         }
         TextView facts = label(movie.facts(), 13, true);
         facts.setTextColor(accent());
-        facts.setGravity(Gravity.END);
+        facts.setGravity(Gravity.START);
         page.addView(facts, gap(10));
 
         LinearLayout links = new LinearLayout(this);
-        links.setGravity(Gravity.END);
+        links.setGravity(Gravity.START);
         if (!movie.imdbId.isEmpty()) {
             TextView imdb = action("IMDb · " + movie.imdbId, view -> startActivity(new Intent(
                     Intent.ACTION_VIEW, Uri.parse("https://www.imdb.com/title/" + movie.imdbId))));
@@ -286,59 +281,77 @@ public final class MainActivity extends Activity {
         links.addView(tmdbLink, tmdbParams);
         page.addView(links, gap(13));
 
-        addSection(page, "داستان");
+        addSection(page, "STORY");
         TextView overview = bodyCard(movie.overview.isEmpty()
-                ? "خلاصه‌ای در TMDB ثبت نشده است." : movie.overview);
-        overview.setGravity(Gravity.END);
+                ? "No synopsis is available for this title." : movie.overview);
+        overview.setGravity(Gravity.START);
         page.addView(overview);
 
         if (!movie.genres.isEmpty()) {
-            addSection(page, "ژانرها");
+            addSection(page, "GENRES");
             page.addView(bodyCard(movie.genres));
         }
-        if (!movie.cast.isEmpty()) {
-            addSection(page, "بازیگران اصلی");
-            page.addView(bodyCard(movie.cast));
+        if (!movie.castMembers.isEmpty()) {
+            addSection(page, "LEAD CAST");
+            page.addView(castStrip(movie.castMembers));
         }
 
-        addSection(page, "نقدهای فارسی");
+        addSection(page, "PERSIAN REVIEWS");
         boolean hasTranslatableContent = !movie.overview.isEmpty() || !movie.reviews.isEmpty();
-        TextView translationState = label(!hasTranslatableContent
-                ? "متنی برای ترجمه پیدا نشد."
+        boolean cachedTranslation = movie.hasTranslation();
+        TextView translationState = label(cachedTranslation
+                ? "Loaded from your private on-device library"
+                : !hasTranslatableContent
+                ? "No source text was available for translation."
                 : movie.reviews.isEmpty()
-                        ? "Gemini در حال ترجمهٔ خلاصه است؛ نقدی در TMDB پیدا نشد."
-                        : "Gemini 3.8 Flash در Rava در حال ترجمه است…", 13, true);
+                        ? "Gemini is translating the synopsis; TMDB has no reviews for this film."
+                        : "Gemini 3.8 Flash is translating TMDB reviews…", 13, true);
         translationState.setTextColor(accent());
-        translationState.setGravity(Gravity.END);
+        translationState.setGravity(Gravity.START);
         page.addView(translationState, gap(4));
         LinearLayout reviewList = column();
         page.addView(reviewList, gap(8));
-        if (hasTranslatableContent) {
+        if (cachedTranslation) {
+            overview.setText(movie.persianOverview);
+            overview.setGravity(Gravity.END);
+            renderReviews(reviewList, movie.reviews, true);
+        } else if (hasTranslatableContent) {
             rava.enrich(movie, new RavaMovieEnricher.Result() {
                 @Override public void onSuccess() {
                     runOnUiThread(() -> {
+                        tmdb.saveTranslation(movie);
                         translationState.setText(movie.reviews.isEmpty()
-                                ? "خلاصه با Gemini 3.8 Flash ترجمه شد؛ نقدی پیدا نشد."
-                                : "ترجمه‌شده با Gemini 3.8 Flash · Rava");
+                                ? "Synopsis translated; TMDB had no reviews for this film."
+                                : "Translated by Gemini 3.8 Flash · via Rava");
                         overview.setText(movie.persianOverview);
+                        overview.setGravity(Gravity.END);
                         renderReviews(reviewList, movie.reviews, true);
                     });
                 }
                 @Override public void onError(String error) {
                     runOnUiThread(() -> {
-                        translationState.setText("ترجمه انجام نشد: " + error);
+                        translationState.setText("Translation unavailable: " + error);
                         renderReviews(reviewList, movie.reviews, false);
                     });
                 }
             });
         }
 
-        TextView source = label("اطلاعات و نقدها: TMDB · شناسه و لینک مقصد: IMDb", 10, false);
+        TextView source = label("Metadata and reviews: TMDB · External identity: IMDb", 10, false);
         source.setTextColor(secondary());
         source.setGravity(Gravity.CENTER);
         page.addView(source, gap(28));
         scroll.addView(page);
         root.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
+        FrameLayout.LayoutParams floatingBack = new FrameLayout.LayoutParams(dp(96), dp(40));
+        floatingBack.leftMargin = dp(30);
+        floatingBack.topMargin = dp(24);
+        root.addView(back, floatingBack);
+        scroll.setFocusableInTouchMode(true);
+        scroll.requestFocus();
+        scroll.post(() -> scroll.scrollTo(0, 0));
+        scroll.postDelayed(() -> scroll.scrollTo(0, 0), 500);
+        scroll.postDelayed(() -> scroll.scrollTo(0, 0), 1_500);
     }
 
     private void renderReviews(LinearLayout parent, List<MovieData.Review> reviews,
@@ -362,30 +375,46 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void showTokenDialog() {
-        EditText input = new EditText(this);
-        input.setHint("TMDB API Read Access Token");
-        input.setText(token());
-        input.setSingleLine(false);
-        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        input.setTextDirection(View.TEXT_DIRECTION_LTR);
-        input.setPadding(dp(20), dp(10), dp(20), dp(10));
-        new AlertDialog.Builder(this)
-                .setTitle("TMDB access")
-                .setMessage("توکن Read Access را از تنظیمات حساب TMDB بگیر. توکن فقط در حافظهٔ خصوصی این اپ ذخیره می‌شود.")
-                .setView(input)
-                .setNegativeButton("انصراف", null)
-                .setPositiveButton("ذخیره", (dialog, which) -> {
-                    String value = input.getText().toString().trim();
-                    getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(TOKEN, value).apply();
-                    searchStatus.setText(value.isEmpty()
-                            ? "برای شروع، TMDB Token را وارد کن" : "توکن ذخیره شد؛ فیلم را جست‌وجو کن");
-                })
-                .show();
-    }
+    private View castStrip(List<MovieData.CastMember> cast) {
+        HorizontalScrollView scroll = new HorizontalScrollView(this);
+        scroll.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        scroll.setHorizontalScrollBarEnabled(false);
+        scroll.setFillViewport(false);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        row.setPadding(0, dp(2), 0, dp(4));
+        for (MovieData.CastMember member : cast) {
+            LinearLayout card = column();
+            card.setPadding(dp(7), dp(7), dp(7), dp(10));
+            card.setGravity(Gravity.CENTER_HORIZONTAL);
+            card.setBackground(stroked(card(), border(), 18));
 
-    private String token() {
-        return getSharedPreferences(PREFS, MODE_PRIVATE).getString(TOKEN, "").trim();
+            ImageView photo = new ImageView(this);
+            photo.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            photo.setBackground(rounded(soft(), 14));
+            photo.setClipToOutline(true);
+            card.addView(photo, new LinearLayout.LayoutParams(dp(96), dp(126)));
+            images.load(member.photoUrl, photo);
+
+            TextView name = label(member.name, 12, true);
+            name.setGravity(Gravity.CENTER);
+            name.setMaxLines(2);
+            card.addView(name, gap(9));
+            if (!member.character.isEmpty()) {
+                TextView role = label(member.character, 10, false);
+                role.setTextColor(secondary());
+                role.setGravity(Gravity.CENTER);
+                role.setMaxLines(2);
+                card.addView(role, gap(3));
+            }
+            LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(dp(112), -2);
+            cardParams.rightMargin = dp(10);
+            row.addView(card, cardParams);
+        }
+        scroll.addView(row, new HorizontalScrollView.LayoutParams(-2, -2));
+        scroll.post(() -> scroll.scrollTo(0, 0));
+        return scroll;
     }
 
     private void showSearchError(String error) {
@@ -395,7 +424,7 @@ public final class MainActivity extends Activity {
 
     private void addSection(LinearLayout page, String value) {
         TextView section = label(value, 17, true);
-        section.setGravity(Gravity.END);
+        section.setGravity(Gravity.START);
         page.addView(section, gap(22));
     }
 

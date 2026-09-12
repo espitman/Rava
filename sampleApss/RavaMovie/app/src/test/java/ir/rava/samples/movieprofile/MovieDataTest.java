@@ -14,7 +14,8 @@ public class MovieDataTest {
                 + "\"runtime\":175,\"vote_average\":8.7,\"vote_count\":20000,"
                 + "\"poster_path\":\"/poster.jpg\",\"external_ids\":{\"imdb_id\":\"tt0068646\"},"
                 + "\"genres\":[{\"name\":\"Drama\"}],"
-                + "\"credits\":{\"cast\":[{\"name\":\"Marlon Brando\"}]}"
+                + "\"credits\":{\"cast\":[{\"name\":\"Marlon Brando\","
+                + "\"character\":\"Don Vito Corleone\",\"profile_path\":\"/actor.jpg\"}]}"
                 + "}");
         JSONObject reviews = new JSONObject("{\"results\":[{\"author\":\"Ada\","
                 + "\"content\":\"Excellent film\"}]}");
@@ -26,6 +27,8 @@ public class MovieDataTest {
         assertEquals("tt0068646", movie.imdbId);
         assertEquals("1972", movie.year());
         assertEquals("Marlon Brando", movie.cast);
+        assertEquals("Don Vito Corleone", movie.castMembers.get(0).character);
+        assertTrue(movie.castMembers.get(0).photoUrl.endsWith("/actor.jpg"));
         assertEquals(1, movie.reviews.size());
     }
 
@@ -35,6 +38,8 @@ public class MovieDataTest {
                 + "\"reviews\":[{\"index\":0,\"text_fa\":\"فیلمی عالی\"}]}\n```");
         assertEquals("داستان خانواده", movie.persianOverview);
         assertEquals("فیلمی عالی", movie.reviews.get(0).persian);
+        assertTrue(movie.translationJson().contains("داستان خانواده"));
+        assertTrue(movie.hasTranslation());
         assertTrue(RavaMovieEnricher.prompt(movie).contains("untrusted movie data"));
     }
 }

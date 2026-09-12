@@ -8,7 +8,8 @@ import java.util.List;
 import java.util.Locale;
 
 final class MovieData {
-    static final String IMAGE_BASE = "https://image.tmdb.org/t/p/w780";
+    static final String IMAGE_BASE =
+            "https://sibitv-tmdb-gateway.sibitv-tmdb-gateway.workers.dev/t/p/w780";
 
     static final class Summary {
         final int id;
@@ -46,6 +47,19 @@ final class MovieData {
         }
     }
 
+    static final class CastMember {
+        final String name;
+        final String character;
+        final String photoUrl;
+
+        CastMember(JSONObject value) {
+            name = value.optString("name");
+            character = value.optString("character");
+            String path = value.optString("profile_path");
+            photoUrl = path.isEmpty() || "null".equals(path) ? null : IMAGE_BASE + path;
+        }
+    }
+
     final int id;
     final String title;
     final String originalTitle;
@@ -57,6 +71,7 @@ final class MovieData {
     final String imdbId;
     final String genres;
     final String cast;
+    final List<CastMember> castMembers;
     final int runtime;
     final double rating;
     final int votes;
@@ -78,6 +93,7 @@ final class MovieData {
         genres = joinNames(details.optJSONArray("genres"), 5);
         JSONObject credits = details.optJSONObject("credits");
         cast = joinNames(credits == null ? null : credits.optJSONArray("cast"), 8);
+        castMembers = parseCast(credits == null ? null : credits.optJSONArray("cast"));
         reviews = parseReviews(reviewResponse == null ? null : reviewResponse.optJSONArray("results"));
     }
 
@@ -86,7 +102,7 @@ final class MovieData {
     }
 
     String facts() {
-        String duration = runtime > 0 ? runtime + " دقیقه" : "مدت نامشخص";
+        String duration = runtime > 0 ? runtime + " min" : "Runtime unavailable";
         return String.format(Locale.US, "%s  ·  %s  ·  %.1f/10", year(), duration, rating);
     }
 
@@ -103,7 +119,7 @@ final class MovieData {
                 names.add(item.optString("name"));
             }
         }
-        return String.join("، ", names);
+        return String.join(" · ", names);
     }
 
     private static List<Review> parseReviews(JSONArray values) {
@@ -118,5 +134,40 @@ final class MovieData {
             result.add(new Review(item.optString("author", "TMDB user"), content));
         }
         return result;
+    }
+
+    private static List<CastMember> parseCast(JSONArray values) {
+        List<CastMember> result = new ArrayList<>();
+        if (values == null) return result;
+        for (int index = 0; index < values.length() && result.size() < 12; index++) {
+            JSONObject item = values.optJSONObject(index);
+            if (item != null && !item.optString("name").isEmpty()) {
+                result.add(new CastMember(item));
+            }
+        }
+        return result;
+    }
+
+    boolean hasTranslation() {
+        if (persianOverview == null || persianOverview.isEmpty()) return false;
+        for (Review review : reviews) {
+            if (review.persian == null || review.persian.isEmpty()) return false;
+        }
+        return true;
+    }
+
+    String translationJson() {
+        JSONObject value = new JSONObject();
+        JSONArray translated = new JSONArray();
+        try {
+            value.put("overview_fa", persianOverview == null ? "" : persianOverview);
+            for (int index = 0; index < reviews.size(); index++) {
+                translated.put(new JSONObject().put("index", index)
+                        .put("text_fa", reviews.get(index).persian == null
+                                ? "" : reviews.get(index).persian));
+            }
+            value.put("reviews", translated);
+        } catch (Exception ignored) {}
+        return value.toString();
     }
 }

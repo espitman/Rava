@@ -1,5 +1,7 @@
 package ir.rava.samples.movieprofile;
 
+import android.content.Context;
+
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -21,14 +23,20 @@ final class TmdbClient implements AutoCloseable {
         void onError(String error);
     }
 
-    private static final String API = "https://api.themoviedb.org/3";
+    private static final String API =
+            "https://sibitv-tmdb-gateway.sibitv-tmdb-gateway.workers.dev/3";
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private final MovieCache cache;
 
-    void search(String token, String query, Result<List<MovieData.Summary>> result) {
+    TmdbClient(Context context) {
+        cache = new MovieCache(context.getApplicationContext());
+    }
+
+    void search(String query, Result<List<MovieData.Summary>> result) {
         executor.execute(() -> {
             try {
                 String encoded = URLEncoder.encode(query, StandardCharsets.UTF_8.name());
-                JSONObject response = get(token, API + "/search/movie?include_adult=false"
+                JSONObject response = get(API + "/search/movie?include_adult=false"
                         + "&language=en-US&page=1&query=" + encoded);
                 JSONArray values = response.optJSONArray("results");
                 List<MovieData.Summary> movies = new ArrayList<>();
@@ -45,24 +53,42 @@ final class TmdbClient implements AutoCloseable {
         });
     }
 
-    void details(String token, int movieId, Result<MovieData> result) {
+    void details(int movieId, Result<MovieData> result) {
         executor.execute(() -> {
+            MovieData cached = cache.getFresh(movieId);
+            if (cached != null) {
+                result.onSuccess(cached);
+                return;
+            }
+            MovieData stale = cache.getAny(movieId);
             try {
-                JSONObject details = get(token, API + "/movie/" + movieId
+                JSONObject details = get(API + "/movie/" + movieId
                         + "?language=en-US&append_to_response=external_ids,credits");
-                JSONObject reviews = get(token, API + "/movie/" + movieId
+                JSONObject reviews = get(API + "/movie/" + movieId
                         + "/reviews?language=en-US&page=1");
-                result.onSuccess(new MovieData(details, reviews));
+                MovieData movie = new MovieData(details, reviews);
+                cache.putSource(movieId, details, reviews);
+                result.onSuccess(movie);
             } catch (Exception error) {
-                result.onError(friendly(error));
+                if (stale != null) result.onSuccess(stale);
+                else result.onError(friendly(error));
             }
         });
     }
 
-    private JSONObject get(String token, String address) throws Exception {
-        HttpURLConnection connection = (HttpURLConnection) new URL(address).openConnection();
+    void saveTranslation(MovieData movie) {
+        executor.execute(() -> cache.putTranslation(movie));
+    }
+
+    private JSONObject get(String address) throws Exception {
+        if (BuildConfig.TMDB_API_KEY.isEmpty()) {
+            throw new IllegalStateException("This build is missing its TMDB gateway credential");
+        }
+        String separator = address.contains("?") ? "&" : "?";
+        HttpURLConnection connection = (HttpURLConnection) new URL(address + separator
+                + "api_key=" + URLEncoder.encode(BuildConfig.TMDB_API_KEY,
+                StandardCharsets.UTF_8.name())).openConnection();
         connection.setRequestMethod("GET");
-        connection.setRequestProperty("Authorization", "Bearer " + token);
         connection.setRequestProperty("accept", "application/json");
         connection.setConnectTimeout(15_000);
         connection.setReadTimeout(25_000);
@@ -77,7 +103,8 @@ final class TmdbClient implements AutoCloseable {
         } finally {
             connection.disconnect();
         }
-        if (status == 401) throw new IllegalStateException("TMDB token is invalid");
+        if (status == 401) throw new IllegalStateException(
+                "The Sibi TV TMDB gateway rejected this build credential");
         if (status < 200 || status >= 300) {
             throw new IllegalStateException("TMDB returned HTTP " + status);
         }
