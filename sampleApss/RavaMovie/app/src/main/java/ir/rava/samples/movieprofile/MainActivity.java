@@ -669,8 +669,8 @@ public final class MainActivity extends Activity {
     private void setBodyDirection(TextView view, boolean rtl) {
         view.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         view.setTextDirection(rtl ? View.TEXT_DIRECTION_RTL : View.TEXT_DIRECTION_LTR);
-        view.setTextAlignment(rtl ? View.TEXT_ALIGNMENT_VIEW_END : View.TEXT_ALIGNMENT_VIEW_START);
-        view.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+        view.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        view.setGravity(Gravity.TOP | (rtl ? Gravity.RIGHT : Gravity.LEFT));
     }
 
     private View castStrip(List<MovieData.CastMember> cast) {
