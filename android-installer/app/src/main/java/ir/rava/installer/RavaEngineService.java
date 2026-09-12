@@ -81,6 +81,8 @@ public final class RavaEngineService extends Service {
     }
 
     private void listModels(Message request) {
+        Messenger replyTo = request.replyTo;
+        int requestId = request.arg1;
         List<ProviderModel> models = Collections.synchronizedList(new ArrayList<>());
         AtomicInteger pending = new AtomicInteger(2);
         ChatProvider.Result<List<ProviderModel>> result =
@@ -107,12 +109,12 @@ public final class RavaEngineService extends Service {
                         }
                     }
                 } catch (JSONException impossible) {
-                    replyError(request, "Could not encode model list");
+                    replyError(replyTo, requestId, "Could not encode model list");
                     return;
                 }
                 Bundle payload = new Bundle();
                 payload.putString("models_json", data.toString());
-                reply(request, MODELS_RESULT, payload);
+                reply(replyTo, requestId, MODELS_RESULT, payload);
             }
         };
         antigravity.listModels(result);
@@ -120,6 +122,8 @@ public final class RavaEngineService extends Service {
     }
 
     private void sendMessage(Message request, int callerUid) {
+        Messenger replyTo = request.replyTo;
+        int requestId = request.arg1;
         int turnId = nextTurnId.incrementAndGet();
         if (!activeTurnId.compareAndSet(0, turnId)) {
             replyError(request, "Another Rava engine turn is already running");
@@ -159,12 +163,12 @@ public final class RavaEngineService extends Service {
                 payload.putString("conversation_id", value.conversationId);
                 payload.putString("text", value.text);
                 payload.putString("model", model);
-                reply(request, MESSAGE_RESULT, payload);
+                reply(replyTo, requestId, MESSAGE_RESULT, payload);
             }
 
             @Override public void onError(String error) {
                 if (!releaseTurn(turnId, callerUid)) return;
-                replyError(request, error);
+                replyError(replyTo, requestId, error);
             }
         });
     }
@@ -177,17 +181,25 @@ public final class RavaEngineService extends Service {
     }
 
     private void replyError(Message request, String error) {
+        replyError(request.replyTo, request.arg1, error);
+    }
+
+    private void replyError(Messenger replyTo, int requestId, String error) {
         Bundle payload = new Bundle();
         payload.putString("error", error == null ? "Provider request failed" : error);
-        reply(request, ERROR_RESULT, payload);
+        reply(replyTo, requestId, ERROR_RESULT, payload);
     }
 
     private void reply(Message request, int what, Bundle data) {
-        if (request.replyTo == null) return;
-        Message response = Message.obtain(null, what, request.arg1, 0);
+        reply(request.replyTo, request.arg1, what, data);
+    }
+
+    private void reply(Messenger replyTo, int requestId, int what, Bundle data) {
+        if (replyTo == null) return;
+        Message response = Message.obtain(null, what, requestId, 0);
         response.setData(data);
         try {
-            request.replyTo.send(response);
+            replyTo.send(response);
         } catch (RemoteException ignored) {
             // The caller disconnected; provider cleanup remains independent.
         }
