@@ -100,9 +100,10 @@ final class MovieCache extends SQLiteOpenHelper {
     }
 
     void putCritics(MovieData movie) {
+        movie.restoreSavedContent(getAny(movie.id));
         ContentValues values = new ContentValues();
         values.put("critics_json", movie.criticsJson());
-        values.putNull("translation_json");
+        values.put("translation_json", movie.translationJson());
         getWritableDatabase().update("movies", values, "id=?",
                 new String[]{String.valueOf(movie.id)});
     }

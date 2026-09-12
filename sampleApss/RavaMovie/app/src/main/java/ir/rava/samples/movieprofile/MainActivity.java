@@ -2,6 +2,7 @@ package ir.rava.samples.movieprofile;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -38,6 +39,7 @@ public final class MainActivity extends Activity {
     private TextView searchStatus;
     private ProgressBar searchProgress;
     private MovieData currentMovie;
+    private SharedPreferences preferences;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -46,6 +48,7 @@ public final class MainActivity extends Activity {
         typeface = getResources().getFont(R.font.vazirmatn_regular);
         tmdb = new TmdbClient(this);
         rava = new RavaMovieEnricher(this);
+        preferences = getSharedPreferences("rava_movie_preferences", MODE_PRIVATE);
         getWindow().setStatusBarColor(background());
         getWindow().setNavigationBarColor(background());
         if (!dark) getWindow().getDecorView().setSystemUiVisibility(
@@ -304,7 +307,7 @@ public final class MainActivity extends Activity {
     }
 
     private void showDetails(MovieData movie) {
-        showDetails(movie, false);
+        showDetails(movie, prefersPersian(movie.id));
     }
 
     private void showDetails(MovieData movie, boolean startPersian) {
@@ -476,8 +479,12 @@ public final class MainActivity extends Activity {
                 }
             });
         };
-        english.setOnClickListener(view -> showEnglish.run());
+        english.setOnClickListener(view -> {
+            rememberLanguage(movie.id, false);
+            showEnglish.run();
+        });
         persian.setOnClickListener(view -> {
+            rememberLanguage(movie.id, true);
             showingPersian[0] = true;
             setLanguageSelection(english, persian, true);
             translate[0].run();
@@ -756,10 +763,14 @@ public final class MainActivity extends Activity {
             });
         };
         english.setOnClickListener(view -> {
+            if (currentMovie != null) rememberLanguage(currentMovie.id, false);
             pendingPersian[0] = false;
             if (!loading[0]) showEnglish.run();
         });
-        persian.setOnClickListener(view -> translate[0].run());
+        persian.setOnClickListener(view -> {
+            if (currentMovie != null) rememberLanguage(currentMovie.id, true);
+            translate[0].run();
+        });
 
         if (!loading[0]) {
             if (startPersian) translate[0].run();
@@ -821,6 +832,14 @@ public final class MainActivity extends Activity {
         persian.setBackground(isPersian ? rounded(0xff65469e, 13)
                 : rounded(Color.TRANSPARENT, 13));
         persian.setTextColor(isPersian ? Color.WHITE : secondary());
+    }
+
+    private boolean prefersPersian(int movieId) {
+        return preferences.getBoolean("persian_" + movieId, false);
+    }
+
+    private void rememberLanguage(int movieId, boolean persian) {
+        preferences.edit().putBoolean("persian_" + movieId, persian).apply();
     }
 
     private void setBodyDirection(TextView view, boolean rtl) {

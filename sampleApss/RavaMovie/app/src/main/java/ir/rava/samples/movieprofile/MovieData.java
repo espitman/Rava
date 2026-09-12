@@ -202,6 +202,36 @@ final class MovieData {
         return !overview.isEmpty() || !reviews.isEmpty();
     }
 
+    void restoreSavedContent(MovieData saved) {
+        if (saved == null) return;
+        if (saved.persianOverview != null && !saved.persianOverview.isEmpty()) {
+            persianOverview = saved.persianOverview;
+        }
+        for (Review review : reviews) {
+            Review previous = matchingReview(saved.reviews, review);
+            if (previous == null) continue;
+            review.persian = previous.persian;
+            review.persianFull = previous.persianFull;
+            review.readerTitle = previous.readerTitle;
+            review.readerByline = previous.readerByline;
+            review.readerText = previous.readerText;
+            review.readerPersian = previous.readerPersian;
+        }
+    }
+
+    private static Review matchingReview(List<Review> candidates, Review target) {
+        if (target.sourceUrl != null && !target.sourceUrl.isEmpty()) {
+            for (Review candidate : candidates) {
+                if (target.sourceUrl.equals(candidate.sourceUrl)) return candidate;
+            }
+        }
+        for (Review candidate : candidates) {
+            if (target.critic.equalsIgnoreCase(candidate.critic)
+                    && target.outlet.equalsIgnoreCase(candidate.outlet)) return candidate;
+        }
+        return null;
+    }
+
     String criticsJson() {
         JSONObject value = new JSONObject();
         JSONArray items = new JSONArray();

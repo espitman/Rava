@@ -67,7 +67,8 @@ final class TmdbClient implements AutoCloseable {
                         + "?language=en-US&append_to_response=external_ids,credits");
                 MovieData movie = new MovieData(details, null);
                 cache.putSource(movieId, details);
-                result.onSuccess(movie);
+                MovieData hydrated = cache.getAny(movieId);
+                result.onSuccess(hydrated == null ? movie : hydrated);
             } catch (Exception error) {
                 if (stale != null) result.onSuccess(stale);
                 else result.onError(friendly(error));

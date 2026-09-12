@@ -75,4 +75,23 @@ public class MovieDataTest {
         assertTrue(movie.criticsJson().contains("Detailed reading edition"));
         assertTrue(movie.translationJson().contains("نسخه فارسی مطلب"));
     }
+
+    @Test public void restoresTranslationsAcrossCriticRefresh() throws Exception {
+        MovieData saved = movie();
+        MovieData.Review oldReview = saved.reviews.get(0);
+        saved.persianOverview = "داستان ذخیره‌شده";
+        oldReview.persian = "نقد ذخیره‌شده";
+        oldReview.persianFull = "متن کامل ذخیره‌شده";
+        oldReview.readerText = "Saved reader";
+        oldReview.readerPersian = "خوانش ذخیره‌شده";
+
+        MovieData refreshed = movie();
+        refreshed.restoreSavedContent(saved);
+
+        assertEquals("داستان ذخیره‌شده", refreshed.persianOverview);
+        assertEquals("نقد ذخیره‌شده", refreshed.reviews.get(0).persian);
+        assertEquals("متن کامل ذخیره‌شده", refreshed.reviews.get(0).persianFull);
+        assertEquals("Saved reader", refreshed.reviews.get(0).readerText);
+        assertEquals("خوانش ذخیره‌شده", refreshed.reviews.get(0).readerPersian);
+    }
 }
