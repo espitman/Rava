@@ -37,13 +37,32 @@ final class MovieData {
     }
 
     static final class Review {
-        final String author;
+        final String critic;
+        final String outlet;
         final String original;
+        final String fullText;
+        final String sourceUrl;
         String persian;
+        String persianFull;
 
-        Review(String author, String original) {
-            this.author = author;
+        Review(String critic, String outlet, String original, String fullText, String sourceUrl) {
+            this.critic = critic;
+            this.outlet = outlet;
             this.original = original;
+            this.fullText = fullText.isEmpty() ? original : fullText;
+            this.sourceUrl = sourceUrl;
+        }
+    }
+
+    static final class CriticismSource {
+        final String title;
+        final String url;
+        final String html;
+
+        CriticismSource(String title, String url, String html) {
+            this.title = title;
+            this.url = url;
+            this.html = html;
         }
     }
 
@@ -76,6 +95,7 @@ final class MovieData {
     final double rating;
     final int votes;
     final List<Review> reviews;
+    boolean criticsLoaded;
 
     MovieData(JSONObject details, JSONObject reviewResponse) {
         id = details.optInt("id");
@@ -94,6 +114,8 @@ final class MovieData {
         JSONObject credits = details.optJSONObject("credits");
         cast = joinNames(credits == null ? null : credits.optJSONArray("cast"), 8);
         castMembers = parseCast(credits == null ? null : credits.optJSONArray("cast"));
+        criticsLoaded = reviewResponse != null && reviewResponse.optBoolean("searched", false)
+                && reviewResponse.optInt("version", 0) >= 3;
         reviews = parseReviews(reviewResponse == null ? null : reviewResponse.optJSONArray("results"));
     }
 
@@ -131,7 +153,10 @@ final class MovieData {
             String content = item.optString("content").trim();
             if (content.isEmpty()) continue;
             if (content.length() > 1800) content = content.substring(0, 1800) + "…";
-            result.add(new Review(item.optString("author", "TMDB user"), content));
+            result.add(new Review(item.optString("critic", "Unknown critic"),
+                    item.optString("outlet", "Published review"), content,
+                    item.optString("full_text", content),
+                    item.optString("source_url")));
         }
         return result;
     }
@@ -149,11 +174,33 @@ final class MovieData {
     }
 
     boolean hasTranslation() {
-        if (persianOverview == null || persianOverview.isEmpty()) return false;
-        for (Review review : reviews) {
-            if (review.persian == null || review.persian.isEmpty()) return false;
+        if (!overview.isEmpty() && (persianOverview == null || persianOverview.isEmpty())) {
+            return false;
         }
-        return true;
+        for (Review review : reviews) {
+            if (review.persian == null || review.persian.isEmpty()
+                    || review.persianFull == null || review.persianFull.isEmpty()) return false;
+        }
+        return !overview.isEmpty() || !reviews.isEmpty();
+    }
+
+    String criticsJson() {
+        JSONObject value = new JSONObject();
+        JSONArray items = new JSONArray();
+        try {
+            value.put("searched", criticsLoaded);
+            value.put("version", 3);
+            for (Review review : reviews) {
+                items.put(new JSONObject()
+                        .put("critic", review.critic)
+                        .put("outlet", review.outlet)
+                        .put("content", review.original)
+                        .put("full_text", review.fullText)
+                        .put("source_url", review.sourceUrl));
+            }
+            value.put("results", items);
+        } catch (Exception ignored) {}
+        return value.toString();
     }
 
     String translationJson() {
@@ -164,7 +211,9 @@ final class MovieData {
             for (int index = 0; index < reviews.size(); index++) {
                 translated.put(new JSONObject().put("index", index)
                         .put("text_fa", reviews.get(index).persian == null
-                                ? "" : reviews.get(index).persian));
+                                ? "" : reviews.get(index).persian)
+                        .put("full_text_fa", reviews.get(index).persianFull == null
+                                ? "" : reviews.get(index).persianFull));
             }
             value.put("reviews", translated);
         } catch (Exception ignored) {}

@@ -37,6 +37,7 @@ public final class MainActivity extends Activity {
     private LinearLayout results;
     private TextView searchStatus;
     private ProgressBar searchProgress;
+    private MovieData currentMovie;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -136,6 +137,20 @@ public final class MainActivity extends Activity {
         results = column();
         page.addView(results, gap(8));
 
+        addSection(page, "YOUR LIBRARY");
+        TextView libraryState = label("Loading saved films…", 13, false);
+        libraryState.setTextColor(secondary());
+        page.addView(libraryState, gap(4));
+        HorizontalScrollView libraryScroll = new HorizontalScrollView(this);
+        libraryScroll.setHorizontalScrollBarEnabled(false);
+        libraryScroll.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        LinearLayout library = new LinearLayout(this);
+        library.setOrientation(LinearLayout.HORIZONTAL);
+        library.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        library.setPadding(0, dp(2), 0, dp(5));
+        libraryScroll.addView(library, new HorizontalScrollView.LayoutParams(-2, -2));
+        page.addView(libraryScroll, gap(9));
+
         TextView attribution = label(
                 "This product uses the TMDB API but is not endorsed or certified by TMDB.",
                 10, false);
@@ -145,6 +160,57 @@ public final class MainActivity extends Activity {
 
         scroll.addView(page);
         root.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
+        tmdb.savedMovies(new TmdbClient.Result<List<MovieData>>() {
+            @Override public void onSuccess(List<MovieData> movies) {
+                runOnUiThread(() -> {
+                    if (!library.isAttachedToWindow()) return;
+                    renderLibrary(library, libraryState, movies);
+                });
+            }
+
+            @Override public void onError(String error) {
+                runOnUiThread(() -> {
+                    if (libraryState.isAttachedToWindow()) libraryState.setText(error);
+                });
+            }
+        });
+    }
+
+    private void renderLibrary(LinearLayout library, TextView state, List<MovieData> movies) {
+        library.removeAllViews();
+        if (movies.isEmpty()) {
+            state.setText("Films you open will appear here for quick offline access.");
+            return;
+        }
+        state.setText(movies.size() + (movies.size() == 1 ? " saved film" : " saved films"));
+        for (MovieData movie : movies) {
+            LinearLayout card = column();
+            card.setPadding(dp(7), dp(7), dp(7), dp(11));
+            card.setBackground(stroked(card(), border(), 18));
+
+            ImageView poster = new ImageView(this);
+            poster.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            poster.setBackground(rounded(soft(), 13));
+            poster.setClipToOutline(true);
+            card.addView(poster, new LinearLayout.LayoutParams(dp(116), dp(170)));
+            images.load(movie.posterUrl, poster);
+
+            TextView title = label(movie.title, 13, true);
+            title.setGravity(Gravity.START);
+            title.setMaxLines(2);
+            card.addView(title, gap(9));
+            TextView facts = label(movie.year() + (movie.hasTranslation() ? "  ·  فارسی ✓" : ""),
+                    11, false);
+            facts.setTextColor(movie.hasTranslation() ? accent() : secondary());
+            card.addView(facts, gap(4));
+            card.setClickable(true);
+            card.setFocusable(true);
+            card.setOnClickListener(view -> showDetails(movie));
+
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(130), -2);
+            params.rightMargin = dp(10);
+            library.addView(card, params);
+        }
     }
 
     private void search() {
@@ -238,6 +304,11 @@ public final class MainActivity extends Activity {
     }
 
     private void showDetails(MovieData movie) {
+        showDetails(movie, false);
+    }
+
+    private void showDetails(MovieData movie, boolean startPersian) {
+        currentMovie = movie;
         root.removeAllViews();
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -281,6 +352,34 @@ public final class MainActivity extends Activity {
         links.addView(tmdbLink, tmdbParams);
         page.addView(links, gap(13));
 
+        LinearLayout language = new LinearLayout(this);
+        language.setPadding(dp(4), dp(4), dp(4), dp(4));
+        language.setBackground(stroked(card(), border(), 16));
+        TextView english = action("ENGLISH", null);
+        TextView persian = action("فارسی", null);
+        language.addView(english, new LinearLayout.LayoutParams(0, dp(42), 1));
+        LinearLayout.LayoutParams persianParams = new LinearLayout.LayoutParams(0, dp(42), 1);
+        persianParams.leftMargin = dp(5);
+        language.addView(persian, persianParams);
+        page.addView(language, gap(14));
+        setLanguageSelection(english, persian, false);
+
+        TextView translationState = label(movie.hasTranslation()
+                ? "Persian translation is saved on this device."
+                : "Choose Persian to translate and save this profile.", 12, false);
+        translationState.setTextColor(accent());
+        translationState.setGravity(Gravity.START);
+        LinearLayout translationStatus = new LinearLayout(this);
+        translationStatus.setGravity(Gravity.CENTER_VERTICAL);
+        ProgressBar translationProgress = new ProgressBar(this);
+        translationProgress.setVisibility(View.GONE);
+        translationStatus.addView(translationProgress,
+                new LinearLayout.LayoutParams(dp(22), dp(22)));
+        LinearLayout.LayoutParams translationTextParams = new LinearLayout.LayoutParams(0, -2, 1);
+        translationTextParams.leftMargin = dp(8);
+        translationStatus.addView(translationState, translationTextParams);
+        page.addView(translationStatus, gap(9));
+
         addSection(page, "STORY");
         TextView overview = bodyCard(movie.overview.isEmpty()
                 ? "No synopsis is available for this title." : movie.overview);
@@ -296,46 +395,131 @@ public final class MainActivity extends Activity {
             page.addView(castStrip(movie.castMembers));
         }
 
-        addSection(page, "PERSIAN REVIEWS");
-        boolean hasTranslatableContent = !movie.overview.isEmpty() || !movie.reviews.isEmpty();
-        boolean cachedTranslation = movie.hasTranslation();
-        TextView translationState = label(cachedTranslation
-                ? "Loaded from your private on-device library"
-                : !hasTranslatableContent
-                ? "No source text was available for translation."
-                : movie.reviews.isEmpty()
-                        ? "Gemini is translating the synopsis; TMDB has no reviews for this film."
-                        : "Gemini 3.8 Flash is translating TMDB reviews…", 13, true);
-        translationState.setTextColor(accent());
-        translationState.setGravity(Gravity.START);
-        page.addView(translationState, gap(4));
+        addSection(page, "PROFESSIONAL CRITICISM");
+        TextView reviewState = label(movie.criticsLoaded
+                ? movie.reviews.isEmpty() ? "No professional criticism was found."
+                        : movie.reviews.size() + " sourced critical viewpoints"
+                : "Gemini is finding published professional reviews…", 13, true);
+        reviewState.setTextColor(accent());
+        reviewState.setGravity(Gravity.START);
+        page.addView(reviewState, gap(4));
         LinearLayout reviewList = column();
         page.addView(reviewList, gap(8));
-        if (cachedTranslation) {
+        renderReviews(reviewList, movie.reviews, false);
+
+        boolean[] showingPersian = {false};
+        boolean[] translating = {false};
+        boolean[] pendingPersian = {false};
+        Runnable[] translate = new Runnable[1];
+        Runnable showEnglish = () -> {
+            showingPersian[0] = false;
+            pendingPersian[0] = false;
+            setLanguageSelection(english, persian, false);
+            overview.setText(movie.overview.isEmpty()
+                    ? "No synopsis is available for this title." : movie.overview);
+            setBodyDirection(overview, false);
+            renderReviews(reviewList, movie.reviews, false);
+            if (translating[0]) {
+                translationProgress.setVisibility(View.VISIBLE);
+                translationState.setText("Gemini 3.8 Flash is translating Persian…");
+            } else {
+                translationProgress.setVisibility(View.GONE);
+                translationState.setText(movie.hasTranslation()
+                        ? "Persian translation is saved on this device."
+                        : "Choose Persian to translate and save this profile.");
+            }
+        };
+        Runnable showPersian = () -> {
+            showingPersian[0] = true;
+            setLanguageSelection(english, persian, true);
             overview.setText(movie.persianOverview);
-            overview.setGravity(Gravity.END);
+            setBodyDirection(overview, true);
             renderReviews(reviewList, movie.reviews, true);
-        } else if (hasTranslatableContent) {
+            translationProgress.setVisibility(View.GONE);
+            translationState.setText("Translated by Gemini 3.8 Flash · saved on this device");
+        };
+        translate[0] = () -> {
+            if (movie.hasTranslation()) {
+                showPersian.run();
+                return;
+            }
+            if (!movie.criticsLoaded) {
+                pendingPersian[0] = true;
+                translationProgress.setVisibility(View.VISIBLE);
+                translationState.setText("Gemini will translate after finding professional reviews…");
+                return;
+            }
+            if (translating[0]) return;
+            translating[0] = true;
+            translationProgress.setVisibility(View.VISIBLE);
+            translationState.setText("Gemini 3.8 Flash is translating Persian…");
             rava.enrich(movie, new RavaMovieEnricher.Result() {
                 @Override public void onSuccess() {
                     runOnUiThread(() -> {
+                        translating[0] = false;
+                        translationProgress.setVisibility(View.GONE);
                         tmdb.saveTranslation(movie);
-                        translationState.setText(movie.reviews.isEmpty()
-                                ? "Synopsis translated; TMDB had no reviews for this film."
-                                : "Translated by Gemini 3.8 Flash · via Rava");
-                        overview.setText(movie.persianOverview);
-                        overview.setGravity(Gravity.END);
-                        renderReviews(reviewList, movie.reviews, true);
+                        if (showingPersian[0]) showPersian.run();
+                        else translationState.setText(
+                                "Persian translation is saved on this device.");
                     });
                 }
+
                 @Override public void onError(String error) {
                     runOnUiThread(() -> {
+                        translating[0] = false;
+                        translationProgress.setVisibility(View.GONE);
+                        showingPersian[0] = false;
+                        setLanguageSelection(english, persian, false);
                         translationState.setText("Translation unavailable: " + error);
-                        renderReviews(reviewList, movie.reviews, false);
+                    });
+                }
+            });
+        };
+        english.setOnClickListener(view -> showEnglish.run());
+        persian.setOnClickListener(view -> {
+            showingPersian[0] = true;
+            setLanguageSelection(english, persian, true);
+            translate[0].run();
+        });
+
+        if (!movie.criticsLoaded) {
+            tmdb.criticismSource(movie, new TmdbClient.Result<MovieData.CriticismSource>() {
+                @Override public void onSuccess(MovieData.CriticismSource source) {
+                    rava.findCriticReviews(movie, source, new RavaMovieEnricher.Result() {
+                        @Override public void onSuccess() {
+                            runOnUiThread(() -> {
+                                tmdb.saveCritics(movie);
+                                reviewState.setText(movie.reviews.isEmpty()
+                                        ? "No professional criticism was found."
+                                        : movie.reviews.size() + " sourced critical viewpoints");
+                                if (!showingPersian[0]) renderReviews(
+                                        reviewList, movie.reviews, false);
+                                if (pendingPersian[0]) translate[0].run();
+                            });
+                        }
+
+                        @Override public void onError(String error) {
+                            runOnUiThread(() -> {
+                                reviewState.setText("Professional reviews unavailable: " + error);
+                                pendingPersian[0] = false;
+                                translationProgress.setVisibility(View.GONE);
+                            });
+                        }
+                    });
+                }
+
+                @Override public void onError(String error) {
+                    runOnUiThread(() -> {
+                        reviewState.setText("Professional reviews unavailable: " + error);
+                        pendingPersian[0] = false;
+                        translationProgress.setVisibility(View.GONE);
                     });
                 }
             });
         }
+
+        if (startPersian) persian.performClick();
 
         TextView source = label("Metadata and reviews: TMDB · External identity: IMDb", 10, false);
         source.setTextColor(secondary());
@@ -357,22 +541,136 @@ public final class MainActivity extends Activity {
     private void renderReviews(LinearLayout parent, List<MovieData.Review> reviews,
             boolean translated) {
         parent.removeAllViews();
+        if (reviews.isEmpty()) {
+            TextView empty = bodyCard("Professional review summaries will appear here.");
+            empty.setTextColor(secondary());
+            empty.setGravity(Gravity.START);
+            parent.addView(empty);
+            return;
+        }
         for (MovieData.Review review : reviews) {
             LinearLayout card = column();
             card.setPadding(dp(16), dp(14), dp(16), dp(14));
             card.setBackground(stroked(card(), border(), 18));
-            TextView author = label(review.author + " · TMDB", 12, true);
+            TextView author = label(review.critic + " · " + review.outlet, 12, true);
             author.setTextColor(accent());
             card.addView(author);
             String content = translated && review.persian != null && !review.persian.isEmpty()
                     ? review.persian : review.original;
             TextView text = label(content, 14, false);
-            text.setGravity(Gravity.END);
-            text.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
+            setBodyDirection(text, translated);
             text.setLineSpacing(0, 1.2f);
+            text.setMaxLines(4);
             card.addView(text, gap(9));
+            TextView readMore = label("READ FULL REVIEW  →", 10, true);
+            readMore.setTextColor(accent());
+            readMore.setGravity(Gravity.START);
+            card.addView(readMore, gap(10));
+            if (!review.sourceUrl.isEmpty()) {
+                TextView source = label("READ SOURCE  ↗", 10, true);
+                source.setTextColor(accent());
+                source.setGravity(Gravity.START);
+                source.setPadding(0, dp(8), 0, 0);
+                source.setOnClickListener(view -> startActivity(new Intent(
+                        Intent.ACTION_VIEW, Uri.parse(review.sourceUrl))));
+                source.setClickable(true);
+                card.addView(source);
+            }
+            card.setClickable(true);
+            card.setFocusable(true);
+            card.setOnClickListener(view -> showReview(review, translated));
             parent.addView(card, gap(8));
         }
+    }
+
+    private void showReview(MovieData.Review review, boolean startPersian) {
+        root.removeAllViews();
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout page = column();
+        page.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        page.setPadding(dp(18), dp(74), dp(18), dp(36));
+
+        TextView critic = label(review.critic, 27, true);
+        critic.setGravity(Gravity.START);
+        page.addView(critic);
+        TextView outlet = label(review.outlet, 14, true);
+        outlet.setTextColor(accent());
+        outlet.setGravity(Gravity.START);
+        page.addView(outlet, gap(6));
+
+        LinearLayout language = new LinearLayout(this);
+        language.setPadding(dp(4), dp(4), dp(4), dp(4));
+        language.setBackground(stroked(card(), border(), 16));
+        TextView english = action("ENGLISH", null);
+        TextView persian = action("فارسی", null);
+        language.addView(english, new LinearLayout.LayoutParams(0, dp(42), 1));
+        LinearLayout.LayoutParams persianParams = new LinearLayout.LayoutParams(0, dp(42), 1);
+        persianParams.leftMargin = dp(5);
+        language.addView(persian, persianParams);
+        page.addView(language, gap(18));
+
+        TextView body = bodyCard(review.fullText);
+        body.setLineSpacing(0, 1.22f);
+        page.addView(body, gap(18));
+        boolean[] showingPersian = {false};
+        Runnable showEnglish = () -> {
+            showingPersian[0] = false;
+            setLanguageSelection(english, persian, false);
+            body.setText(review.fullText);
+            setBodyDirection(body, false);
+        };
+        Runnable showPersian = () -> {
+            if (review.persianFull == null || review.persianFull.isEmpty()) {
+                Toast.makeText(this, "Translate the profile to Persian first.",
+                        Toast.LENGTH_SHORT).show();
+                return;
+            }
+            showingPersian[0] = true;
+            setLanguageSelection(english, persian, true);
+            body.setText(review.persianFull);
+            setBodyDirection(body, true);
+        };
+        english.setOnClickListener(view -> showEnglish.run());
+        persian.setOnClickListener(view -> showPersian.run());
+        if (startPersian && review.persianFull != null && !review.persianFull.isEmpty()) {
+            showPersian.run();
+        } else {
+            showEnglish.run();
+        }
+
+        if (!review.sourceUrl.isEmpty()) {
+            TextView source = filledAction("READ ORIGINAL SOURCE  ↗", view -> startActivity(
+                    new Intent(Intent.ACTION_VIEW, Uri.parse(review.sourceUrl))));
+            page.addView(source, fixedGap(-1, 50, 18));
+        }
+
+        scroll.addView(page);
+        root.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
+        TextView back = action("←  PROFILE", view -> {
+            if (currentMovie == null) showHome();
+            else showDetails(currentMovie, showingPersian[0]);
+        });
+        FrameLayout.LayoutParams backParams = new FrameLayout.LayoutParams(dp(106), dp(40));
+        backParams.leftMargin = dp(30);
+        backParams.topMargin = dp(24);
+        root.addView(back, backParams);
+        scroll.post(() -> scroll.scrollTo(0, 0));
+    }
+
+    private void setLanguageSelection(TextView english, TextView persian, boolean isPersian) {
+        english.setBackground(isPersian ? rounded(Color.TRANSPARENT, 13)
+                : rounded(0xff65469e, 13));
+        english.setTextColor(isPersian ? secondary() : Color.WHITE);
+        persian.setBackground(isPersian ? rounded(0xff65469e, 13)
+                : rounded(Color.TRANSPARENT, 13));
+        persian.setTextColor(isPersian ? Color.WHITE : secondary());
+    }
+
+    private void setBodyDirection(TextView view, boolean rtl) {
+        view.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        view.setTextDirection(rtl ? View.TEXT_DIRECTION_RTL : View.TEXT_DIRECTION_LTR);
+        view.setTextAlignment(rtl ? View.TEXT_ALIGNMENT_VIEW_END : View.TEXT_ALIGNMENT_VIEW_START);
+        view.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
     }
 
     private View castStrip(List<MovieData.CastMember> cast) {

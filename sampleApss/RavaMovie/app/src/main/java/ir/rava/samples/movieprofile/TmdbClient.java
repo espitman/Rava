@@ -64,10 +64,8 @@ final class TmdbClient implements AutoCloseable {
             try {
                 JSONObject details = get(API + "/movie/" + movieId
                         + "?language=en-US&append_to_response=external_ids,credits");
-                JSONObject reviews = get(API + "/movie/" + movieId
-                        + "/reviews?language=en-US&page=1");
-                MovieData movie = new MovieData(details, reviews);
-                cache.putSource(movieId, details, reviews);
+                MovieData movie = new MovieData(details, null);
+                cache.putSource(movieId, details);
                 result.onSuccess(movie);
             } catch (Exception error) {
                 if (stale != null) result.onSuccess(stale);
@@ -78,6 +76,65 @@ final class TmdbClient implements AutoCloseable {
 
     void saveTranslation(MovieData movie) {
         executor.execute(() -> cache.putTranslation(movie));
+    }
+
+    void saveCritics(MovieData movie) {
+        executor.execute(() -> cache.putCritics(movie));
+    }
+
+    void savedMovies(Result<List<MovieData>> result) {
+        executor.execute(() -> result.onSuccess(cache.list()));
+    }
+
+    void criticismSource(MovieData movie, Result<MovieData.CriticismSource> result) {
+        executor.execute(() -> {
+            try {
+                String query = "intitle:\"" + movie.title + "\" " + movie.year() + " film";
+                String searchUrl = "https://en.wikipedia.org/w/api.php?action=query"
+                        + "&list=search&srnamespace=0&srlimit=5&format=json&formatversion=2"
+                        + "&srsearch=" + URLEncoder.encode(query, StandardCharsets.UTF_8.name());
+                JSONArray matches = getPublic(searchUrl).optJSONObject("query")
+                        .optJSONArray("search");
+                if (matches == null || matches.length() == 0) {
+                    throw new IllegalStateException("No criticism source was found");
+                }
+                String page = matches.getJSONObject(0).getString("title");
+                String sectionsUrl = "https://en.wikipedia.org/w/api.php?action=parse"
+                        + "&prop=sections&format=json&formatversion=2&page="
+                        + URLEncoder.encode(page, StandardCharsets.UTF_8.name());
+                JSONArray sections = getPublic(sectionsUrl).getJSONObject("parse")
+                        .getJSONArray("sections");
+                String section = findCriticismSection(sections);
+                if (section == null) {
+                    throw new IllegalStateException("No professional criticism section was found");
+                }
+                String textUrl = "https://en.wikipedia.org/w/api.php?action=parse"
+                        + "&prop=text&format=json&formatversion=2&page="
+                        + URLEncoder.encode(page, StandardCharsets.UTF_8.name())
+                        + "&section=" + URLEncoder.encode(section, StandardCharsets.UTF_8.name());
+                String html = getPublic(textUrl).getJSONObject("parse").getString("text");
+                if (html.length() > 70_000) html = html.substring(0, 70_000);
+                String articleUrl = "https://en.wikipedia.org/wiki/"
+                        + URLEncoder.encode(page.replace(' ', '_'), StandardCharsets.UTF_8.name())
+                                .replace("+", "%20");
+                result.onSuccess(new MovieData.CriticismSource(page, articleUrl, html));
+            } catch (Exception error) {
+                result.onError(friendly(error));
+            }
+        });
+    }
+
+    private static String findCriticismSection(JSONArray sections) {
+        String reception = null;
+        for (int index = 0; index < sections.length(); index++) {
+            JSONObject item = sections.optJSONObject(index);
+            if (item == null) continue;
+            String name = item.optString("line").toLowerCase();
+            if (name.contains("critical response") || name.contains("critical reception")
+                    || name.equals("reviews")) return item.optString("index");
+            if (name.equals("reception")) reception = item.optString("index");
+        }
+        return reception;
     }
 
     private JSONObject get(String address) throws Exception {
@@ -107,6 +164,30 @@ final class TmdbClient implements AutoCloseable {
                 "The Sibi TV TMDB gateway rejected this build credential");
         if (status < 200 || status >= 300) {
             throw new IllegalStateException("TMDB returned HTTP " + status);
+        }
+        return new JSONObject(body.toString());
+    }
+
+    private JSONObject getPublic(String address) throws Exception {
+        HttpURLConnection connection = (HttpURLConnection) new URL(address).openConnection();
+        connection.setRequestMethod("GET");
+        connection.setRequestProperty("accept", "application/json");
+        connection.setRequestProperty("User-Agent", "RavaMovie/0.3 (personal Android app)");
+        connection.setConnectTimeout(15_000);
+        connection.setReadTimeout(25_000);
+        int status = connection.getResponseCode();
+        InputStream stream = status >= 200 && status < 300
+                ? connection.getInputStream() : connection.getErrorStream();
+        StringBuilder body = new StringBuilder();
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(
+                stream, StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) body.append(line);
+        } finally {
+            connection.disconnect();
+        }
+        if (status < 200 || status >= 300) {
+            throw new IllegalStateException("Criticism source returned HTTP " + status);
         }
         return new JSONObject(body.toString());
     }

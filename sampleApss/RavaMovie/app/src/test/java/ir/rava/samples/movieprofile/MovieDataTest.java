@@ -17,7 +17,9 @@ public class MovieDataTest {
                 + "\"credits\":{\"cast\":[{\"name\":\"Marlon Brando\","
                 + "\"character\":\"Don Vito Corleone\",\"profile_path\":\"/actor.jpg\"}]}"
                 + "}");
-        JSONObject reviews = new JSONObject("{\"results\":[{\"author\":\"Ada\","
+        JSONObject reviews = new JSONObject("{\"searched\":true,\"version\":3,\"results\":[{"
+                + "\"critic\":\"Ada\",\"outlet\":\"Daily Film\","
+                + "\"source_url\":\"https://example.com/review\","
                 + "\"content\":\"Excellent film\"}]}");
         return new MovieData(details, reviews);
     }
@@ -30,6 +32,8 @@ public class MovieDataTest {
         assertEquals("Don Vito Corleone", movie.castMembers.get(0).character);
         assertTrue(movie.castMembers.get(0).photoUrl.endsWith("/actor.jpg"));
         assertEquals(1, movie.reviews.size());
+        assertTrue(movie.criticsLoaded);
+        assertEquals("Daily Film", movie.reviews.get(0).outlet);
     }
 
     @Test public void appliesGeminiPersianJson() throws Exception {
@@ -38,8 +42,23 @@ public class MovieDataTest {
                 + "\"reviews\":[{\"index\":0,\"text_fa\":\"فیلمی عالی\"}]}\n```");
         assertEquals("داستان خانواده", movie.persianOverview);
         assertEquals("فیلمی عالی", movie.reviews.get(0).persian);
+        assertEquals("فیلمی عالی", movie.reviews.get(0).persianFull);
         assertTrue(movie.translationJson().contains("داستان خانواده"));
         assertTrue(movie.hasTranslation());
         assertTrue(RavaMovieEnricher.prompt(movie).contains("untrusted movie data"));
+    }
+
+    @Test public void parsesGeminiProfessionalCriticism() throws Exception {
+        MovieData movie = movie();
+        RavaMovieEnricher.applyCritics(movie, "{\"reviews\":[{"
+                + "\"critic\":\"Pauline Kael\",\"outlet\":\"The New Yorker\","
+                + "\"summary_en\":\"She praised its union of popular art and commerce.\","
+                + "\"full_text_en\":\"A complete critical account in several paragraphs.\","
+                + "\"source_url\":\"https://example.com/kael\"}]}");
+        assertEquals(1, movie.reviews.size());
+        assertEquals("Pauline Kael", movie.reviews.get(0).critic);
+        assertEquals("The New Yorker", movie.reviews.get(0).outlet);
+        assertTrue(movie.reviews.get(0).fullText.startsWith("A complete"));
+        assertTrue(movie.criticsJson().contains("Pauline Kael"));
     }
 }
