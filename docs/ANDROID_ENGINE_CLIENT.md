@@ -1,63 +1,135 @@
-# Rava Android engine client
+# Use Rava from an Android app
 
-Rava exports an Android `Messenger` service rather than a TCP port. Access is
-protected by `ir.rava.installer.permission.USE_ENGINE` with Android's
-`signature` protection level, and the service checks each Messenger message's
-sending UID against Rava's signing certificate. A client distributed with a different
-certificate cannot bind.
+Choose the integration that fits your app. Both use the same client library.
 
-Use the `rava-client-release.aar` produced by the `:rava-client` Gradle module.
-The library manifest contributes the permission and package visibility query.
+| Goal | API | User interaction |
+|---|---|---|
+| [Send text and continue a conversation](#send-a-message) | Bound service | Your app displays the reply. |
+| [Request a device task](#device-tasks) | Activity result | The user reviews the target screen and decides what to return. |
+
+## Set up the client
+
+1. Install Rava and your app on the same device. Sign both APKs with the **same signing certificate**. For local builds, check that both projects use the same debug keystore. Rava needs no per-app registration.
+2. In Rava, open **App integration → Save client AAR**. Copy the exported file to `app/libs/rava-client-release.aar` in your project.
+3. Set the client app’s minimum SDK to 26 or higher. Add the dependency to `app/build.gradle.kts` and sync Gradle.
+
+```kotlin
+dependencies {
+    implementation(files("libs/rava-client-release.aar"))
+}
+```
+
+You can also build the library from this repository. Run the following from the repository root and copy the resulting AAR from [the library module](../android-installer/rava-client) under `build/outputs/aar/`.
+
+```sh
+cd android-installer
+./gradlew :rava-client:assembleRelease
+```
+
+The AAR manifest declares `ir.rava.installer.permission.USE_ENGINE` and the package visibility query for `ir.rava.installer`. Android enforces the signature permission. Rava also verifies the sending UID for each service request.
+
+## Send a message
+
+Sign in to a provider in Rava and select a default in **Models**. Text requests work with Accessibility disabled.
+
+Create `RavaSession.java` in your app’s package. Keep your package declaration above these imports.
 
 ```java
-private RavaClient rava;
+import android.content.Context;
+import android.os.Bundle;
+import ir.rava.client.RavaClient;
 
+public final class RavaSession implements AutoCloseable {
+    private final RavaClient client;
+    private String model = RavaClient.DEFAULT_MODEL;
+    private String thread;
+
+    public RavaSession(Context context) {
+        client = new RavaClient(context);
+    }
+
+    public boolean connect() {
+        try {
+            return client.bind();
+        } catch (SecurityException denied) {
+            return false;
+        }
+    }
+
+    public boolean ready() {
+        return client.isConnected();
+    }
+
+    public void models(RavaClient.Callback callback) {
+        client.listModels(callback);
+    }
+
+    public void ask(String prompt, RavaClient.Callback callback) {
+        client.sendMessage(model, thread, prompt,
+            new RavaClient.Callback() {
+                public void onResult(Bundle result) {
+                    model = result.getString("model");
+                    thread = result.getString("conversation_id");
+                    callback.onResult(result);
+                }
+
+                public void onError(String error) {
+                    callback.onError(error);
+                }
+            });
+    }
+
+    public void cancel() { client.cancel(); }
+
+    @Override public void close() { client.close(); }
+}
+```
+
+In your Activity, declare `private RavaSession session;` and import `android.os.Bundle` and `ir.rava.client.RavaClient`. The example assumes a `TextView` named `output`. Connect when the Activity starts and call `sendTest()` from a button.
+
+```java
 @Override protected void onStart() {
     super.onStart();
-    rava = new RavaClient(this);
-    if (!rava.bind()) {
-        // Rava is absent or this app is not authorized.
+    session = new RavaSession(this);
+    if (!session.connect()) output.setText("Check Rava installation and signing.");
+}
+
+private void sendTest() {
+    if (!session.ready()) {
+        output.setText("Rava is not connected yet. Try again.");
+        return;
     }
-}
-
-private void loadModels() {
-    rava.listModels(new RavaClient.Callback() {
-        @Override public void onResult(Bundle result) {
-            String modelsJson = result.getString("models_json", "[]");
-            // Each item: id, provider, model, name.
+    session.ask("Reply with OK", new RavaClient.Callback() {
+        public void onResult(Bundle result) {
+            output.setText(result.getString("text"));
         }
-
-        @Override public void onError(String error) {
-            // Show a sign-in, setup, network, or provider error.
-        }
-    });
-}
-
-private void ask(String model, String conversationId, String prompt) {
-    rava.sendMessage(model, conversationId, prompt, new RavaClient.Callback() {
-        @Override public void onResult(Bundle result) {
-            String nextConversationId = result.getString("conversation_id");
-            String actualModel = result.getString("model");
-            String text = result.getString("text", "");
-        }
-
-        @Override public void onError(String error) {
-            // The request did not produce a response.
+        public void onError(String error) {
+            output.setText(error);
         }
     });
 }
 
 @Override protected void onStop() {
-    rava.close();
+    session.close();
     super.onStop();
 }
 ```
+
+A successful `connect()` starts an asynchronous bind. Wait for `ready()` before calling `ask()` or `models()`. Closing the client clears pending callbacks. If you need a reply after leaving the Activity, keep the session alive until the request finishes.
+
+### Models and follow-ups
+
+- Call `session.models(callback)` and parse `result.getString("models_json", "[]")` as a JSON array. Each entry contains `id`, `provider`, `model` and `name`. Use the full `id` to select a specific model for a new session.
+- `RavaClient.DEFAULT_MODEL` resolves to the default selected in Rava. If none is set, choose one in **Models** or supply an explicit ID.
+- Call `ask()` again on the same session for a follow-up. The wrapper keeps the returned `model` and `conversation_id` together so a change of default does not switch providers. Persist and restore both values to resume across sessions. Start a fresh session for an unrelated conversation.
 
 `RavaClient.cancel()` requests cancellation of the active provider operation.
 The service permits one active turn at a time. A second send receives an error
 until the active turn completes or is canceled. Results are delivered once a
 provider turn completes; this v1 client contract does not stream partial text.
 Only the client UID that owns the active turn may cancel it.
+
+## Messenger protocol
 
 For clients that implement Messenger directly, bind an explicit package intent
 to action `ir.rava.installer.action.BIND_ENGINE` and set `replyTo` on every
@@ -75,7 +147,7 @@ request. Put a caller-generated request ID in `arg1`.
 | Message | 102 | `conversation_id`, `model`, `text` |
 | Error | 199 | `error` |
 
-## Device tasks (Rava 1.2)
+## Device tasks
 
 Use the AAR exported from **App integration**. A device task is a foreground
 Activity result, independent of the Messenger connection. The same signature
@@ -84,6 +156,10 @@ permission applies. No registration or list of consumer apps is required.
 Register inside an AndroidX ComponentActivity before it starts.
 
 ```kotlin
+import androidx.activity.result.contract.ActivityResultContracts
+import ir.rava.client.RavaClient
+
+// Inside your ComponentActivity
 private val task = registerForActivityResult(
     ActivityResultContracts.StartActivityForResult()
 ) { result ->
@@ -117,3 +193,11 @@ activity recreation and disconnection cancel the task.
    checking the screen again. Review the new page manually. There are at most
    eight model calls and five minutes per task. The Android accessibility
    setting stays enabled after a task until the user disables it.
+
+## Verify the integration
+
+- Send the test prompt and check that your app displays the response. Send a follow-up and verify that the conversation ID is reused.
+- If binding fails, check that Rava is installed and compare the signing certificates of the installed builds. If the engine reports a busy turn, wait for the pending response.
+- For a device task, test **Stop** and **Send result** separately. Only the latter should deliver text. If the screen is empty, check that Device Agent is enabled and that the target exposes accessible text.
+
+See the [sample Android app](../sampleApss/RavaMovie) and the [client source](../android-installer/rava-client/src/main/java/ir/rava/client/RavaClient.java).

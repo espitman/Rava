@@ -8,6 +8,8 @@ Rava is a personal Android AI service with two account-backed providers:
   required for this provider; Termux:X11, Chromium automation, copied cookies,
   API keys, and a separate HTTP server are not used.
 
+**Building an Android client?** Follow the [app integration guide](docs/ANDROID_ENGINE_CLIENT.md) for setup, messaging and user-approved device tasks.
+
 The integration example in [`sampleApss/RavaMovie`](sampleApss/RavaMovie)
 searches TMDB, builds a dedicated movie page, links its IMDb identity, and asks
 Gemini 3.8 Flash through Rava to translate movie summaries and reviews into
@@ -103,29 +105,11 @@ an optional image input. Changing providers starts a separate conversation.
 
 ## Use Rava from another Android app
 
-Build the client AAR:
+Sign both apps with the same certificate and add the client AAR to your app.
+The [Android integration guide](docs/ANDROID_ENGINE_CLIENT.md) covers both entry points.
 
-```sh
-cd android-installer
-./gradlew :rava-client:assembleRelease
-```
-
-The artifact is written to:
-
-```text
-android-installer/rava-client/build/outputs/aar/rava-client-release.aar
-```
-
-The client app must be signed with the same certificate as Rava. Add the AAR as
-a dependency, create `RavaClient`, call `bind()`, then call `listModels()` or
-`sendMessage()`. Use `codex/<model>`, `antigravity/<model>`, or
-`RavaClient.DEFAULT_MODEL` for a new request. If no default has been chosen,
-the latter returns an error. For follow-up turns use the concrete model
-returned in the first response so a change of default cannot switch providers.
-`sendMessage()` returns `conversation_id`, `model`, and `text` in its result
-bundle; pass the conversation ID on the next call to continue. See
-[`docs/ANDROID_ENGINE_CLIENT.md`](docs/ANDROID_ENGINE_CLIENT.md) for complete
-sample code and the Messenger protocol.
+- [Send messages and continue conversations](docs/ANDROID_ENGINE_CLIENT.md#send-a-message) through the bound service.
+- [Request a device task](docs/ANDROID_ENGINE_CLIENT.md#device-tasks) through an Activity result.
 
 ## Build
 
