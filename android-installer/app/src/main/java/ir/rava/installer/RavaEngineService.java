@@ -30,6 +30,10 @@ public final class RavaEngineService extends Service {
     public static final int MESSAGE_RESULT = 102;
     public static final int ERROR_RESULT = 199;
 
+    private final EngineMonitor monitor = EngineMonitor.INSTANCE;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private Messenger activeReply;
+    private int activeRequest;
     private Messenger messenger;
     private AntigravityProvider antigravity;
     private CodexProvider codex;
@@ -46,7 +50,14 @@ public final class RavaEngineService extends Service {
 
     @Override public IBinder onBind(Intent intent) {
         if (intent == null || !ACTION_BIND.equals(intent.getAction())) return null;
+        monitor.load(this);
+        monitor.setBound(true);
         return messenger.getBinder();
+    }
+
+    @Override public boolean onUnbind(Intent intent) {
+        monitor.setBound(false);
+        return false;
     }
 
     private boolean handle(Message message) {
@@ -68,6 +79,11 @@ public final class RavaEngineService extends Service {
                         && activeCallerUid.get() != message.sendingUid) {
                     replyError(message, "Only the app that owns the active turn can cancel it");
                     return true;
+                }
+                if (activeReply != null) {
+                    replyError(activeReply, activeRequest, "Request canceled");
+                    activeReply = null;
+                    monitor.finish(this, "Canceled");
                 }
                 antigravity.cancel();
                 codex.cancel();
@@ -131,7 +147,14 @@ public final class RavaEngineService extends Service {
         }
         activeCallerUid.set(callerUid);
         Bundle data = request.getData();
-        String model = data.getString("model", "");
+        String requestedModel = data.getString("model", "");
+        boolean useDefault = "rava/default".equals(requestedModel);
+        String model = useDefault ? monitor.getDefaultModel() : requestedModel;
+        if (useDefault && model.isEmpty()) {
+            releaseTurn(turnId, callerUid);
+            replyError(request, "Choose a default model in Rava first");
+            return;
+        }
         String prompt = data.getString("prompt", "");
         String conversationId = emptyToNull(data.getString("conversation_id"));
         int separator = model.indexOf('/');
@@ -155,20 +178,32 @@ public final class RavaEngineService extends Service {
             replyError(request, "Unknown provider");
             return;
         }
-        provider.send(new ChatProvider.Request(modelId, conversationId, prompt),
+        activeReply = replyTo;
+        activeRequest = requestId;
+        monitor.begin(model);
+        provider.send(new ChatProvider.Request(modelId, conversationId, prompt,
+                useDefault && provider == codex ? monitor.getDefaultEffort() : null, null),
                 new ChatProvider.Result<ChatProvider.Response>() {
             @Override public void onSuccess(ChatProvider.Response value) {
-                if (!releaseTurn(turnId, callerUid)) return;
-                Bundle payload = new Bundle();
-                payload.putString("conversation_id", value.conversationId);
-                payload.putString("text", value.text);
-                payload.putString("model", model);
-                reply(replyTo, requestId, MESSAGE_RESULT, payload);
+                main.post(() -> {
+                    if (!releaseTurn(turnId, callerUid)) return;
+                    activeReply = null;
+                    monitor.finish(RavaEngineService.this, "Completed");
+                    Bundle payload = new Bundle();
+                    payload.putString("conversation_id", value.conversationId);
+                    payload.putString("text", value.text);
+                    payload.putString("model", model);
+                    reply(replyTo, requestId, MESSAGE_RESULT, payload);
+                });
             }
 
             @Override public void onError(String error) {
-                if (!releaseTurn(turnId, callerUid)) return;
-                replyError(replyTo, requestId, error);
+                main.post(() -> {
+                    if (!releaseTurn(turnId, callerUid)) return;
+                    activeReply = null;
+                    monitor.finish(RavaEngineService.this, "Failed");
+                    replyError(replyTo, requestId, error);
+                });
             }
         });
     }
@@ -210,6 +245,9 @@ public final class RavaEngineService extends Service {
     }
 
     @Override public void onDestroy() {
+        activeTurnId.set(0);
+        monitor.setBound(false);
+        monitor.finish(this, "Interrupted");
         antigravity.close();
         codex.close();
         super.onDestroy();

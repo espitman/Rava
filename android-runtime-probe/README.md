@@ -12,7 +12,7 @@ kernel page size, available app storage, and the installed native-library path.
   Node.js `24.21.0` remains available separately.
 - Android NDK `27.2.12479018`, API 26, `arm64-v8a`.
 - Gemini CLI `0.59.0`, using its npm release bundle.
-- Codex app-server `0.154.0`, using the official Sigstore-signed Linux/musl ARM64
+- Codex app-server `0.180.0`, using the official Sigstore-signed Linux/musl ARM64
   release artifact.
 - Android Gradle Plugin `8.7.3`, compile/target SDK 35, minimum SDK 26.
 

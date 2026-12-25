@@ -26,19 +26,19 @@ sh -n "$build_script" "$verify_script" "$fetch_script"
 
 grep -Fq 'cosign verify-blob' "$fetch_script"
 grep -Fq 'CODEX_RELEASE_BINARY_SHA256' "$fetch_script"
-grep -Fq "'/etc/resolv.conf' 'resolv.conf' --count 2 --nul-pad" "$fetch_script"
+grep -Fq "'/etc/resolv.conf' 'resolv.conf' --count 1 --nul-pad --standalone-c-string" "$fetch_script"
 grep -Fq 'CODEX_ANDROID_PATCHED_SHA256' "$fetch_script"
 
 patch_fixture=$(mktemp "${TMPDIR:-/tmp}/rava-codex-resolver.XXXXXX")
-printf 'a/etc/resolv.confb/etc/resolv.confc' >"$patch_fixture"
+printf 'a/etc/resolv.conf\0/etc/resolv.conf\0c' >"$patch_fixture"
 python3 "$probe_dir/scripts/patch-fixed-string.py" "$patch_fixture" \
-    '/etc/resolv.conf' 'resolv.conf' --count 2 --nul-pad >/dev/null
+    '/etc/resolv.conf' 'resolv.conf' --count 1 --nul-pad --standalone-c-string >/dev/null
 python3 - "$patch_fixture" <<'PY'
 from pathlib import Path
 import sys
 
 data = Path(sys.argv[1]).read_bytes()
-assert data == b"aresolv.conf\0\0\0\0\0bresolv.conf\0\0\0\0\0c"
+assert data == b"a/etc/resolv.conf\0resolv.conf\0\0\0\0\0\0c"
 PY
 
 preflight_output=$(mktemp "${TMPDIR:-/tmp}/rava-codex-preflight.XXXXXX")

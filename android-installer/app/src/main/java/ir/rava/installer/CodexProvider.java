@@ -71,10 +71,14 @@ final class CodexProvider implements ChatProvider {
                             ? CodexConversationSession.Mode.NEW_THREAD
                             : CodexConversationSession.Mode.RESUME_THREAD,
                     request.conversationId, runtime.workspace().getAbsolutePath(),
-                    request.providerPrompt(),
+                    request.ephemeral ? request.prompt : request.providerPrompt(),
                     request.modelId, new EmptyConversationListener() {
                         @Override public void onThreadReady(String id, String model) {
                             threadId[0] = id;
+                        }
+
+                        @Override public void onAssistantDelta(String delta) {
+                            if (!delivered.get()) result.onDelta(delta);
                         }
 
                         @Override public void onAssistantFinal(String text) {
@@ -107,6 +111,7 @@ final class CodexProvider implements ChatProvider {
                             }
                         }
                     });
+            session.setTurnOptions(request.effort, request.image, request.ephemeral);
             conversationSession = session;
             session.start();
         } catch (Exception error) {

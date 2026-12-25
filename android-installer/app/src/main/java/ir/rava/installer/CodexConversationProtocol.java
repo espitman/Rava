@@ -7,7 +7,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-/** Pinned conversation messages for codex-app-server 0.154.0. */
+/** Pinned conversation messages for codex-app-server 0.180.0. */
 final class CodexConversationProtocol {
     static final int INITIALIZE_ID = 1;
     static final int MODEL_LIST_ID = 10;
@@ -70,8 +70,12 @@ final class CodexConversationProtocol {
     }
 
     static String threadStartRequest(String cwd, String model) throws JSONException {
+        return threadStartRequest(cwd, model, false);
+    }
+
+    static String threadStartRequest(String cwd, String model, boolean ephemeral) throws JSONException {
         JSONObject params = chatOnlySettings(cwd)
-                .put("ephemeral", false)
+                .put("ephemeral", ephemeral)
                 .put("developerInstructions", "Chat only. Reply directly and do not use tools.");
         if (model != null && !model.isBlank()) params.put("model", model);
         return request("thread/start", THREAD_ID, params);
@@ -87,12 +91,20 @@ final class CodexConversationProtocol {
     }
 
     static String turnStartRequest(String threadId, String prompt) throws JSONException {
+        return turnStartRequest(threadId, prompt, null, null);
+    }
+
+    static String turnStartRequest(String threadId, String prompt, String effort, String image)
+            throws JSONException {
         requireId(threadId, "threadId");
         if (prompt == null || prompt.isBlank()) throw new IllegalArgumentException("prompt is required");
         JSONObject input = new JSONObject().put("type", "text").put("text", prompt)
                 .put("textElements", new JSONArray());
         JSONObject params = new JSONObject().put("threadId", threadId)
                 .put("input", new JSONArray().put(input));
+        if (effort != null) params.put("effort", effort);
+        if (image != null) params.getJSONArray("input").put(
+                new JSONObject().put("type", "image").put("url", image));
         return request("turn/start", TURN_START_ID, params);
     }
 

@@ -4,7 +4,7 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** Pinned conversation messages for codex-app-server 0.154.0. */
+/** Pinned conversation messages for codex-app-server 0.180.0. */
 final class CodexConversationProtocol {
     static final int INITIALIZE_ID = 1;
     static final int MODEL_LIST_ID = 10;

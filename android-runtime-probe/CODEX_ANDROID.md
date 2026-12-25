@@ -29,14 +29,14 @@ All values used by the scripts live in `codex-versions.env`:
 
 | Input | Pinned value |
 | --- | --- |
-| Codex release | `rust-v0.154.0` / `0.154.0` |
-| Upstream commit | `6b9826e3aa83b1a5947db50f4332cb9c65f1b340` |
+| Codex release | `rust-v0.180.0` / `0.180.0` |
+| Upstream commit | `cc8ab2ea5654c15673ca3095fee461c88429a0c3` |
 | Release archive | `codex-app-server-aarch64-unknown-linux-musl.tar.gz` |
-| Archive SHA-256 | `68d30a1cce7ce070d52e0855bcd1ec27d6c4d8e64ab9dfac5b1a09ec08de094f` |
-| Sigstore-verified executable SHA-256 | `0c2495cedd0e01fd6ba1e9d949b637f55ac283e6019b998024c010788da8c508` |
-| Android DNS-patched executable SHA-256 | `2442c82c9dc82903b6e50b1695a459d1441c56500852f14e3d03a344e3239d0a` |
-| Sigstore bundle SHA-256 | `928a3faf8b26af4d9d58bd8f93af206d85e96ab9ef13a9bd1e03a3ac7356940f` |
-| Certificate identity | `https://github.com/openai/codex/.github/workflows/rust-release.yml@refs/tags/rust-v0.154.0` |
+| Archive SHA-256 | `4656fb9d58c4d1c575bca6562511eb20dbe752424a740b11a524fd2de6f90f38` |
+| Sigstore-verified executable SHA-256 | `ef31084558533299f56ba6e24ad9cc512e73da10850d5872a155c38c8b8213e2` |
+| Android DNS-patched executable SHA-256 | `0c5cb1393eaff2e532570e1156a4ed5d8b38e77318ffc51896e69c13b04b6408` |
+| Sigstore bundle SHA-256 | `a07b3ef38c20f63acb878bb4acef5667edfea07d68033081c52ef16dceb4c299` |
+| Certificate identity | `https://github.com/openai/codex/.github/workflows/rust-release.yml@refs/tags/rust-v0.180.0` |
 | OIDC issuer | `https://token.actions.githubusercontent.com` |
 
 The Sigstore bundle signs the extracted executable rather than the compressed
@@ -44,10 +44,10 @@ archive. The preparation script checks the GitHub release archive hash, bundle
 hash, single expected archive entry, extracted executable hash, certificate
 identity, and issuer before installing any bytes in the APK source tree.
 
-The official static musl executable contains two `/etc/resolv.conf` resolver
-paths, while Android applications do not have that file. After signature and
-hash verification, the preparation script replaces exactly those two fixed-size
-strings with the app-relative `resolv.conf` path plus NUL padding. The activity
+The official static musl executable contains one standalone `/etc/resolv.conf` resolver
+path, while Android applications do not have that file. After signature and
+hash verification, the preparation script replaces only that fixed-size
+string with the app-relative `resolv.conf` path plus NUL padding. The activity
 writes that app-private file from Android's active `LinkProperties`. The script
 also checks the exact patched-output hash before packaging it.
 
@@ -125,7 +125,7 @@ code 0.
 
 ## Account and device-code protocol
 
-The probe implements the pinned `0.154.0` app-server schema as a long-lived,
+The probe implements the pinned `0.180.0` app-server schema as a long-lived,
 line-delimited JSON session. After `initialize` and the `initialized`
 notification, it can send `account/read` with `refreshToken: false` or
 `account/login/start` with type `chatgptDeviceCode`. Request IDs are fixed and
@@ -194,7 +194,7 @@ logout, quota errors, and any attempted tool execution remain unverified.
 ## Source-build experiment and remaining work
 
 `scripts/build-codex-android.sh` remains available for a true
-`aarch64-linux-android` source build with Rust 1.95.0, NDK 27.2.12479018, API 26,
+`aarch64-linux-android` source build with Rust 1.99.1, NDK 27.2.12479018, API 26,
 `cargo --locked`, bounded job count, and an isolated work directory. The first
 full attempt was stopped before compilation because the host had only about
 4.1 GiB free; a clean build requires at least 12 GiB. Smaller cross-checks did

@@ -1,6 +1,6 @@
 # Rava
 
-Rava is a personal Android chat engine with two account-backed providers:
+Rava is a personal Android AI service with two account-backed providers:
 
 - **Codex** runs directly inside the Rava APK through OpenAI's official
   `codex-app-server` release.
@@ -13,15 +13,15 @@ searches TMDB, builds a dedicated movie page, links its IMDb identity, and asks
 Gemini 3.8 Flash through Rava to translate movie summaries and reviews into
 Persian.
 
-The app includes a live provider-readiness dashboard, model selection,
-Persian/RTL chat, local conversation history, continuation, individual and bulk
-archive deletion, cancellation, persistent light/dark appearance, and a
-signature-protected Android service for the owner's other apps.
+Rava opens on the service dashboard. It does not enumerate client apps or
+resolve caller IDs to package names. Android enforces signature permissions.
+The service uses the caller UID transiently for signature checks and cancellation.
+Requests shows the last 50 accepted turns with model, time and status only.
+On demand means the system starts the service when a client binds.
 
-After setup, use only the app named **Rava**. The separate runtime-probe APK is a
-development test fixture and is not part of the phone installation. Open Rava,
-choose **Chat**, select a model, and send a message. Termux stays in the
-background and is involved only when an Antigravity/Google model is selected.
+Choose a default in Models for clients that request `rava/default`. Clients
+can still specify a provider and model directly. Use Settings → Test console
+to check a provider manually. The console has its own model selection.
 
 ## Supported device
 
@@ -35,7 +35,7 @@ VPN connection.
 
 1. Install the Rava APK. Android must show and complete its normal package
    installation screen; Rava cannot silently install itself.
-2. Open **Setup → Google · Gemini → Termux → Open**. Install the official Termux APK
+2. Open **Settings → Manage account → Google · Gemini → Termux → Open**. Install the official Termux APK
    from the Termux GitHub releases page. Do not mix the GitHub and Play Store
    Termux ecosystems.
 3. In the **Command access** row, tap **Enable**. Rava copies this one-time Termux
@@ -61,9 +61,8 @@ VPN connection.
 7. In **OpenAI · Codex → ChatGPT account**, tap **Sign in**. Rava opens the HTTPS URL returned by
    `codex-app-server` and displays its one-time code. Complete the official
    ChatGPT sign-in and return to Rava. The account row changes to **Signed in**.
-8. Confirm that the Setup summary says **Rava is ready**, then open **Chat** and
-   tap **Reload**. The selector should list both Codex and
-   Antigravity models. Pick a model and send a message.
+8. Return to the dashboard and open **Models**. Use **Load Google models**
+   to include Termux models. Select a model and confirm the default.
 
 Use **Settings → Dark mode** to switch the complete app between light and dark
 appearance. Rava stores that choice locally and keeps it across restarts.
@@ -95,26 +94,12 @@ the new runtime.
 These controls reduce local risk. Provider eligibility and terms can still
 change, and no client can guarantee that an account will never be restricted.
 
-## Chat and archive behavior
+## Test console
 
-Rava stores messages, the selected provider/model, and provider conversation IDs
-in its private local archive. Opening an archive entry resumes that provider
-conversation. Changing the selected model starts a new local conversation so an
-ID cannot cross provider boundaries.
-
-Individual and bulk deletion require confirmation. Deletion removes Rava's local
-archive. The official CLIs currently expose no verified remote-delete operation,
-so Rava states this in the confirmation dialog and does not claim that provider
-history was deleted. Legacy website entries remain readable as local archive
-records but are not resumable through the new CLIs.
-
-Antigravity responses are returned when the Termux command completes; the chat
-shows animated waiting dots meanwhile. Codex text is processed from app-server
-stream events. Markdown HTTPS images are rendered when a provider response
-contains a supported image URL. The current account-backed CLIs do not provide
-Rava with an image-generation or attachment tool. Provider prompts therefore
-require the model to state that limitation instead of claiming that a described
-image was sent.
+The console stores its own local conversations separately from app requests.
+Open its menu to search, pin, archive, or delete an entry. Local deletion
+leaves provider-side records untouched. Codex supports streaming text and
+an optional image input. Changing providers starts a separate conversation.
 
 ## Use Rava from another Android app
 
@@ -133,7 +118,10 @@ android-installer/rava-client/build/outputs/aar/rava-client-release.aar
 
 The client app must be signed with the same certificate as Rava. Add the AAR as
 a dependency, create `RavaClient`, call `bind()`, then call `listModels()` or
-`sendMessage()`. Model IDs use `codex/<model>` or `antigravity/<model>`.
+`sendMessage()`. Use `codex/<model>`, `antigravity/<model>`, or
+`RavaClient.DEFAULT_MODEL` for a new request. If no default has been chosen,
+the latter returns an error. For follow-up turns use the concrete model
+returned in the first response so a change of default cannot switch providers.
 `sendMessage()` returns `conversation_id`, `model`, and `text` in its result
 bundle; pass the conversation ID on the next call to continue. See
 [`docs/ANDROID_ENGINE_CLIENT.md`](docs/ANDROID_ENGINE_CLIENT.md) for complete

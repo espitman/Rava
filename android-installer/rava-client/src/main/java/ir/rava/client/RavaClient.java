@@ -18,12 +18,28 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 /** Small Messenger client for Rava's signature-protected local engine service. */
 public final class RavaClient implements AutoCloseable {
+    /** Use the owner’s configured model for a new conversation. */
+    public static final String DEFAULT_MODEL = "rava/default";
     private static final int LIST_MODELS = 1;
     private static final int SEND_MESSAGE = 2;
     private static final int CANCEL = 3;
     private static final int MODELS_RESULT = 101;
     private static final int MESSAGE_RESULT = 102;
     private static final int ERROR_RESULT = 199;
+
+    /** Launch for result from a visible activity. No service binding is needed. */
+    public static Intent deviceTask(String targetPackage, String goal) {
+        return new Intent("ir.rava.installer.action.DEVICE_TASK")
+                .setClassName("ir.rava.installer", "ir.rava.installer.DeviceTaskActivity")
+                .putExtra("target_package", targetPackage)
+                .putExtra("goal", goal);
+    }
+
+    /** Only an explicitly approved result carries text. Cancellations have no text. */
+    public static String deviceResult(int resultCode, Intent data) {
+        return resultCode == android.app.Activity.RESULT_OK && data != null
+                ? data.getStringExtra("text") : null;
+    }
 
     public interface Callback {
         void onResult(Bundle result);

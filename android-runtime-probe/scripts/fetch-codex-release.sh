@@ -14,7 +14,7 @@ for required in curl cosign tar shasum; do
     fi
 done
 
-download_dir=${RAVA_DOWNLOAD_DIR:-"$probe_dir/downloads"}
+download_dir=${RAVA_DOWNLOAD_DIR:-"$probe_dir/downloads/$CODEX_VERSION"}
 archive="$download_dir/$CODEX_RELEASE_ARCHIVE"
 sigstore="$download_dir/$CODEX_RELEASE_SIGSTORE"
 release_url="https://github.com/openai/codex/releases/download/$CODEX_GIT_TAG"
@@ -53,10 +53,10 @@ cosign verify-blob \
 # The official musl build resolves DNS through the conventional Linux
 # /etc/resolv.conf path, which Android applications do not have. MainActivity
 # writes the active Android network's DNS servers to its app-private working
-# directory, so make musl's two pinned resolver strings use that relative file.
+# directory, so make musl's standalone resolver string use that relative file.
 # This fixed-size patch is asserted by occurrence count and a pinned output hash.
 python3 "$script_dir/patch-fixed-string.py" "$staging" \
-    '/etc/resolv.conf' 'resolv.conf' --count 2 --nul-pad
+    '/etc/resolv.conf' 'resolv.conf' --count 1 --nul-pad --standalone-c-string
 printf '%s  %s\n' "$CODEX_ANDROID_PATCHED_SHA256" "$staging" | shasum -a 256 -c -
 
 install -m 0755 "$staging" "$destination"

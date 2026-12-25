@@ -12,6 +12,7 @@ def main() -> None:
     parser.add_argument("new")
     parser.add_argument("--count", type=int, required=True)
     parser.add_argument("--nul-pad", action="store_true")
+    parser.add_argument("--standalone-c-string", action="store_true")
     args = parser.parse_args()
 
     old, new = args.old.encode(), args.new.encode()
@@ -23,6 +24,9 @@ def main() -> None:
         parser.error("non-padded replacement must have exactly the same length")
 
     data = args.file.read_bytes()
+    if args.standalone_c_string:
+        old = b"\0" + old + b"\0"
+        new = b"\0" + new + b"\0"
     found = data.count(old)
     if found != args.count:
         raise SystemExit(f"{args.file}: expected {args.count} occurrence(s), found {found}")

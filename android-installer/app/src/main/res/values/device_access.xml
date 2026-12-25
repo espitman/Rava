@@ -1,0 +1,3 @@
+<resources>
+    <string name="device_access_description">Review visible text from an app you open for a device task. You choose when to send text to Codex, approve each action, and decide what to return. Stop the task at any time.</string>
+</resources>

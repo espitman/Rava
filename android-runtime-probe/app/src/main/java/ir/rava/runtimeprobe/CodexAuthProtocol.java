@@ -6,7 +6,7 @@ import org.json.JSONObject;
 import java.net.URI;
 import java.net.URISyntaxException;
 
-/** Pinned JSONL auth messages for codex-app-server 0.154.0. */
+/** Pinned JSONL auth messages for codex-app-server 0.180.0. */
 final class CodexAuthProtocol {
     static final int INITIALIZE_ID = 1;
     static final int ACCOUNT_READ_ID = 2;

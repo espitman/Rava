@@ -46,6 +46,17 @@ final class CodexConversationSession implements AutoCloseable {
             Executors.newSingleThreadScheduledExecutor();
     private final AtomicBoolean closed = new AtomicBoolean();
 
+    private String effort;
+    private String image;
+
+    private boolean ephemeral;
+
+    void setTurnOptions(String effort, String image, boolean ephemeral) {
+        this.ephemeral = ephemeral;
+        this.effort = effort;
+        this.image = image;
+    }
+
     private Process process;
     private BufferedWriter stdin;
     private volatile String threadId;
@@ -129,7 +140,7 @@ final class CodexConversationSession implements AutoCloseable {
                 if (mode == Mode.LIST_MODELS) {
                     closeInput();
                 } else if (mode == Mode.NEW_THREAD) {
-                    send(CodexConversationProtocol.threadStartRequest(cwd, requestedModel));
+                    send(CodexConversationProtocol.threadStartRequest(cwd, requestedModel, ephemeral));
                 } else {
                     send(CodexConversationProtocol.threadResumeRequest(
                             requestedThreadId, cwd, requestedModel));
@@ -144,7 +155,7 @@ final class CodexConversationSession implements AutoCloseable {
                 }
                 threadId = message.threadId;
                 listener.onThreadReady(threadId, message.model);
-                send(CodexConversationProtocol.turnStartRequest(threadId, prompt));
+                send(CodexConversationProtocol.turnStartRequest(threadId, prompt, effort, image));
                 break;
             case TURN_STARTED:
                 turnId = message.turnId;

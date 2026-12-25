@@ -21,7 +21,31 @@
         android:usesCleartextTraffic="false"
         android:theme="@style/AppTheme">
         <activity
-            android:name=".MainActivity"
+            android:name=".DeviceTaskActivity"
+            android:exported="true"
+            android:permission="ir.rava.installer.permission.USE_ENGINE"
+            android:excludeFromRecents="true">
+            <intent-filter>
+                <action android:name="ir.rava.installer.action.DEVICE_TASK" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <service
+            android:name=".DeviceAccess"
+            android:exported="true"
+            android:label="Rava Device Agent"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice"
+                android:resource="@xml/device_access" />
+        </service>
+        <activity
+            android:name=".MainActivity" android:exported="false" />
+        <activity
+            android:name=".PaperActivity"
+            android:windowSoftInputMode="adjustResize"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

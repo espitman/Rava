@@ -17,3 +17,4 @@ android-installer/app/src/main/assets/rava.tar.gz
 .*.out
 .*.status
 .*.pid
+android-installer/.kotlin/

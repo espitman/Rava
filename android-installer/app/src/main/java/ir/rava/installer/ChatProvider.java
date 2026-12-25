@@ -7,8 +7,23 @@ interface ChatProvider extends AutoCloseable {
         final String modelId;
         final String conversationId;
         final String prompt;
+        final String effort;
+        final String image;
+        final boolean ephemeral;
 
         Request(String modelId, String conversationId, String prompt) {
+            this(modelId, conversationId, prompt, null, null);
+        }
+
+        Request(String modelId, String conversationId, String prompt, String effort, String image) {
+            this(modelId, conversationId, prompt, effort, image, false);
+        }
+
+        Request(String modelId, String conversationId, String prompt, String effort, String image,
+                boolean ephemeral) {
+            this.ephemeral = ephemeral;
+            this.effort = effort;
+            this.image = image;
             this.modelId = modelId;
             this.conversationId = conversationId;
             this.prompt = prompt;
@@ -35,6 +50,7 @@ interface ChatProvider extends AutoCloseable {
 
     interface Result<T> {
         void onSuccess(T value);
+        default void onDelta(String text) {}
         void onError(String message);
     }
 

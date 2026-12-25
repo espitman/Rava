@@ -74,3 +74,46 @@ request. Put a caller-generated request ID in `arg1`.
 | Models | 101 | `models_json` |
 | Message | 102 | `conversation_id`, `model`, `text` |
 | Error | 199 | `error` |
+
+## Device tasks (Rava 1.2)
+
+Use the AAR exported from **App integration**. A device task is a foreground
+Activity result, independent of the Messenger connection. The same signature
+permission applies. No registration or list of consumer apps is required.
+
+Register inside an AndroidX ComponentActivity before it starts.
+
+```kotlin
+private val task = registerForActivityResult(
+    ActivityResultContracts.StartActivityForResult()
+) { result ->
+    val answer = RavaClient.deviceResult(result.resultCode, result.data)
+    if (answer != null) showAnswer(answer)
+    else showCancellation(result.data?.getStringExtra("error"))
+}
+
+fun reviewVisibleItems(targetPackage: String) {
+    task.launch(RavaClient.deviceTask(targetPackage, "Summarize the visible items."))
+}
+```
+
+Replace the example UI handlers and handle ActivityNotFoundException and
+SecurityException for missing, old or differently signed installations.
+Supply a launcher package and a goal of 1–1,200 characters. The caller must
+launch for result without NEW_TASK. The result may be delivered when the
+caller resumes. Only an explicit Send result returns text. Stop, timeout,
+activity recreation and disconnection cancel the task.
+
+1. The user enables Rava Device Agent in Android accessibility settings and
+   confirms the requesting package, goal and destination.
+2. Review screen reads the active target window on demand. No screenshots,
+   private files or background event history are requested. Accessibility
+   text can contain sensitive data. Avoid sensitive screens. Some controls
+   and custom views expose no text.
+3. Preview result allows local text to be returned without inference.
+   Ask Codex sends the goal, the reviewed screen and approved step descriptions
+   to the configured Codex model. A device task uses ephemeral threads.
+4. Approve once applies one suggested tap, scroll or search-field edit after
+   checking the screen again. Review the new page manually. There are at most
+   eight model calls and five minutes per task. The Android accessibility
+   setting stays enabled after a task until the user disables it.

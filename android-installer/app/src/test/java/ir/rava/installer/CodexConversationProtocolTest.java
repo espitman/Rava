@@ -7,6 +7,22 @@ import org.json.JSONObject;
 import org.junit.Test;
 
 public final class CodexConversationProtocolTest {
+    @Test public void turnOptionsAreOnlySentWhenSelected() throws Exception {
+        JSONObject plain = new JSONObject(CodexConversationProtocol.turnStartRequest(
+                "thread-1", "Hello")).getJSONObject("params");
+        assertTrue(!plain.has("effort"));
+        assertEquals(1, plain.getJSONArray("input").length());
+
+        String image = "data:image/jpeg;base64,AA==";
+        JSONObject rich = new JSONObject(CodexConversationProtocol.turnStartRequest(
+                "thread-1", "Describe", "high", image)).getJSONObject("params");
+        assertEquals("high", rich.getString("effort"));
+        assertEquals("Describe", rich.getJSONArray("input").getJSONObject(0).getString("text"));
+        JSONObject attachment = rich.getJSONArray("input").getJSONObject(1);
+        assertEquals("image", attachment.getString("type"));
+        assertEquals(image, attachment.getString("url"));
+    }
+
     @Test public void parsesEveryReturnedModel() throws Exception {
         CodexConversationProtocol.Message message = CodexConversationProtocol.parse(
                 "{\"id\":10,\"result\":{\"data\":["
